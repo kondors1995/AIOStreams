@@ -65,6 +65,31 @@
         });
       };
     };
+  // Animation.finished (Chromium 84): the app waits on it after a fade.
+  // Chromium 69 has no global Animation, so its prototype comes from one.
+  var probeAnimation = html.animate && html.animate([], { duration: 0 });
+  var animationProto = probeAnimation && Object.getPrototypeOf(probeAnimation);
+  if (probeAnimation) probeAnimation.cancel();
+  if (animationProto && !('finished' in animationProto))
+    Object.defineProperty(animationProto, 'finished', {
+      configurable: true,
+      get: function () {
+        var animation = this;
+        if (!animation._finished)
+          animation._finished = new Promise(function (resolve, reject) {
+            if (animation.playState === 'finished') return resolve(animation);
+            animation.addEventListener('finish', function () {
+              resolve(animation);
+            });
+            animation.addEventListener('cancel', function () {
+              var error = new Error('The animation was cancelled');
+              error.name = 'AbortError';
+              reject(error);
+            });
+          });
+        return animation._finished;
+      },
+    });
   var BACK = [8, 27, 461, 10009];
   var overlay = null;
   var failure = null;
