@@ -2,7 +2,7 @@ import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { BiCheck, BiPlay } from 'react-icons/bi';
 import { cn } from '@aiostreams/ui/core/styling';
-import { onScreen, useNear } from '@/hooks/use-in-view';
+import { useNear, whenOnScreen } from '@/hooks/use-in-view';
 import {
   artworkKey,
   drawnArtwork,
@@ -13,6 +13,7 @@ import { canShrink, shrinkArtwork } from '@/lib/artwork/shrink';
 import { currentHost } from '@/lib/hosts';
 import { drawnRatio } from '@/lib/artwork/urls';
 import { settings, useSetting } from '@/lib/settings';
+import { focusVisible } from '@/lib/input/focus';
 import { CachedImage } from '@/components/cached-image';
 import { Anchor } from '@/components/anchor';
 
@@ -130,8 +131,12 @@ export function Artwork({
   const loaded = currentKey ? loadedKey === currentKey : !!early;
   const onLoad = (el: Element | null) => {
     if (!currentKey) return;
-    setUnseen(!!el && !onScreen(el));
-    setLoadedKey(currentKey);
+    const shown = (on: boolean) => {
+      setUnseen(!on);
+      setLoadedKey(currentKey);
+    };
+    if (el) whenOnScreen(el, shown);
+    else setLoadedKey(currentKey);
   };
   const imageClass = cn(
     // A focus's scale keeps up with focus; a loaded image fades in slower.
@@ -350,7 +355,7 @@ export function WatchedMark() {
   return (
     <span
       data-ui="watched-badge"
-      className="absolute end-2 top-2 z-[2] flex size-6 items-center justify-center rounded-full bg-brand-500 text-white shadow"
+      className="absolute end-2 top-2 z-[2] flex size-6 items-center justify-center rounded-full bg-brand-500 text-on-brand shadow"
     >
       <BiCheck className="text-lg" />
     </span>
@@ -427,7 +432,7 @@ export function PosterCard(props: PosterCardProps) {
         onPointerEnter: () => setActive(true),
         onPointerLeave: () => setActive(false),
         onFocus: (e: React.FocusEvent<HTMLAnchorElement>) =>
-          setActive(e.currentTarget.matches(':focus-visible')),
+          setActive(focusVisible(e.currentTarget)),
         onBlur: () => setActive(false),
       })}
     >
@@ -453,7 +458,7 @@ export function PosterCard(props: PosterCardProps) {
         {!watched && !!unwatched && (
           <span
             data-ui="unwatched-count"
-            className="absolute end-2 top-2 z-[2] rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white shadow"
+            className="absolute end-2 top-2 z-[2] rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-on-brand shadow"
           >
             {unwatched}
           </span>

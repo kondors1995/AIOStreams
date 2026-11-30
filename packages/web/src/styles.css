@@ -342,7 +342,15 @@ body::-webkit-scrollbar {
    rings. Fields keep their own, and anything else drawing one sets
    data-focus="own". Chained :not()s, since older TV browsers take no list. */
 html.dark {
-  --ring: rgb(var(--color-brand-400));
+  /* A little softer than the accent: it marks focus without shouting. */
+  --ring: rgb(var(--color-brand-400) / 0.85);
+}
+:root {
+  /* A focus mark fades in. It is set on the focused state only, so it goes at once as focus moves on, and it
+     repeats the usual colour transitions, which it would replace for as long as the element has focus. */
+  --ring-transition:
+    box-shadow 200ms ease-out, color 150ms ease, background-color 150ms ease,
+    border-color 150ms ease, opacity 150ms ease, transform 150ms ease;
 }
 :focus-visible:not([data-focus='own']):not(input):not(textarea) {
   --tw-ring-color: transparent;
@@ -421,6 +429,64 @@ html[data-pointer-focus] :focus-visible [data-focus-frame] {
       calc(var(--w) - 3rem)
     )
   );
+}
+
+/* Chromium 69 (2020 Samsung TVs) draws outlines square; a shadow follows the
+   corners. The class is boot.js's, on engines without :focus-visible; focus a
+   pointer gave, and the page's own, show none. */
+html.no-focus-visible:not([data-pointer-focus])
+  :focus:not([data-focus='own']):not(input):not(textarea) {
+  outline: none !important;
+  transition: var(--ring-transition);
+  box-shadow:
+    0 0 0 2px var(--background, #070707),
+    0 0 0 4px var(--ring) !important;
+}
+html.no-focus-visible:not([data-pointer-focus])
+  .UI-Carousel__content
+  :focus:not([data-focus='own']):not(input),
+html.no-focus-visible:not([data-pointer-focus])
+  [data-ui='hero']
+  :focus:not([data-focus='own']):not(input),
+html.no-focus-visible:not([data-pointer-focus])
+  [role^='menuitem']:focus:not([data-focus='own']),
+html.no-focus-visible:not([data-pointer-focus])
+  [role='option']:focus:not([data-focus='own']) {
+  transition: var(--ring-transition);
+  box-shadow: inset 0 0 0 2px var(--ring) !important;
+}
+/* A card's ring, rounded too: the gap the outline offset leaves, then the ring, both as shadows.
+   It fades in (the transition is on the focused state only, so it goes at once as focus moves on). */
+html.no-focus-visible:not([data-pointer-focus])
+  [data-focus='own']:focus
+  [data-focus-frame] {
+  outline: none !important;
+  transition: var(--ring-transition);
+  box-shadow:
+    0 0 0 2px var(--background, #070707),
+    0 0 0 4px var(--ring) !important;
+}
+html.no-focus-visible[data-tv]:not([data-pointer-focus])
+  [data-focus='own']:focus
+  [data-focus-frame] {
+  box-shadow:
+    0 0 0 2px var(--background, #070707),
+    0 0 0 5px var(--ring) !important;
+}
+html.no-focus-visible #root:focus,
+html.no-focus-visible:not([data-pointer-focus])
+  body:focus:not([data-focus='own']):not([id]) {
+  box-shadow: none !important;
+}
+
+/* Older engines, Tizen 6's among them, drop a frame's rounded clip from what
+   animates inside it (the artwork's focus scale, a shade's fade) while it
+   runs, so those round their own corners as well. */
+[data-ui='artwork'],
+[data-ui='artwork-fallback'],
+[data-ui$='-shade'],
+[data-ui='wide-card-play'] {
+  border-radius: inherit;
 }
 
 [data-ui='player-controls'] {
