@@ -21,7 +21,7 @@ import { Artwork, ProgressBar, WatchedMark } from './cards';
 /**
  * The home's open cards on a TV: a row of posters whose focused one, once
  * focus rests on it, opens out to its landscape picture, with its details
- * under it, as tall as the poster. The slide changes shape at once, in CSS on its `data-open`, so the row lays out once; the cards after it
+ * under it, as tall as the poster. The slide changes shape at once, in CSS on its `data-card-open` (not `data-open`, which upstream's card preview hides a frame's parts by), so the row lays out once; the cards after it
  * are then eased on the compositor from where they were drawn, sliding over to
  * uncover its width.
  */
@@ -31,7 +31,7 @@ import { Artwork, ProgressBar, WatchedMark } from './cards';
  * poster, opened 16:9 at the same height. Each slide's width counts its padding.
  */
 export const OPEN_ROW_ITEM =
-  'basis-[calc(var(--card-h)*2/3+1rem)] data-[open]:basis-[calc(var(--card-h)*16/9+1rem)]';
+  'basis-[calc(var(--card-h)*2/3+1rem)] data-[card-open]:basis-[calc(var(--card-h)*16/9+1rem)]';
 
 /** How long focus rests on a card before it opens. */
 export const OPEN_DELAY_MS = 700;
@@ -101,12 +101,12 @@ function reshape(slide: HTMLElement, open: boolean): void {
   const row = slide.parentElement;
   const scroller = row?.closest<HTMLElement>('[data-nav-self-scroll]');
   if (!row || !scroller || still()) {
-    slide.toggleAttribute('data-open', open);
+    slide.toggleAttribute('data-card-open', open);
     return;
   }
   const after = following(slide);
   const lefts = after.map((el) => el.offsetLeft);
-  slide.toggleAttribute('data-open', open);
+  slide.toggleAttribute('data-card-open', open);
   const timing = { duration: OPEN_MS, easing: EASE };
   // Past the view's right edge nothing is seen moving.
   const end = scroller.scrollLeft + scroller.clientWidth - row.offsetLeft;
@@ -170,7 +170,7 @@ export function OpenDetails({
   return (
     <div
       data-ui="open-card-details"
-      className="opacity-0 transition-opacity duration-300 [[data-open]_&]:opacity-100"
+      className="opacity-0 transition-opacity duration-300 [[data-card-open]_&]:opacity-100"
     >
       <p className="truncate text-sm font-semibold text-white">
         {metaLine(full)}
@@ -364,7 +364,7 @@ export function OpenCard({ href, item }: { href: string; item: BaseItemDto }) {
   const close = () => {
     stop();
     const el = slide();
-    if (el?.hasAttribute('data-open')) reshape(el, false);
+    if (el?.hasAttribute('data-card-open')) reshape(el, false);
     // Layers kept until the cards have slid back.
     // Held with the other timers, so focus coming back cancels it: it would
     // otherwise drop the frame's layer that a trailer's picture needs.
@@ -385,7 +385,7 @@ export function OpenCard({ href, item }: { href: string; item: BaseItemDto }) {
     const el = slide();
     return () => {
       stop();
-      el?.removeAttribute('data-open');
+      el?.removeAttribute('data-card-open');
       if (el && holding.current) layered(el, false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -443,7 +443,7 @@ export function OpenCard({ href, item }: { href: string; item: BaseItemDto }) {
             </div>
           )}
           {/* A poster's width throughout, so opening asks for no larger copy. */}
-          <div className="absolute inset-y-0 left-0 w-[calc(var(--card-h)*2/3)] overflow-hidden rounded-[inherit] bg-gray-900 [[data-open]_&]:invisible">
+          <div className="absolute inset-y-0 left-0 w-[calc(var(--card-h)*2/3)] overflow-hidden rounded-[inherit] bg-gray-900 [[data-card-open]_&]:invisible">
             <Artwork
               src={(width) => posterUrl(client, item, { maxWidth: width })}
               alt={title}

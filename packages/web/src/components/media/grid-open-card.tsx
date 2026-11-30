@@ -179,7 +179,7 @@ export function GridOpenCard({
   const shut = () => {
     const el = overlay.current;
     if (el) {
-      el.removeAttribute('data-open');
+      el.removeAttribute('data-card-open');
       el.style.visibility = 'hidden';
     }
     if (cell.current) cell.current.style.zIndex = '';
@@ -198,7 +198,7 @@ export function GridOpenCard({
     if (over > 0) glideBy(document.documentElement, 0, over);
     box.style.zIndex = '20';
     el.style.visibility = 'visible';
-    el.setAttribute('data-open', '');
+    el.setAttribute('data-card-open', '');
     el.style.transformOrigin = `${from} center`;
     el.animate(
       [

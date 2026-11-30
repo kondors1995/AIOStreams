@@ -90,15 +90,15 @@ test('near-black noise still counts as bar', () => {
 
 test('the middle frame decides, so one odd frame is outvoted', () => {
   // Crystal Lake's frames: 22, 22 and 4 rows of 180 (a bright graphic in the bar).
-  assert.ok(near(combineBars([22 / 180, 22 / 180, 4 / 180]), 22 / 180 + 0.005));
+  assert.ok(near(combineBars([22 / 180, 22 / 180, 4 / 180]), 22 / 180 + 0.015));
   assert.ok(
-    near(combineBars([22 / 180, 40 / 180, 22 / 180]), 22 / 180 + 0.005)
+    near(combineBars([22 / 180, 40 / 180, 22 / 180]), 22 / 180 + 0.015)
   );
 });
 
 test('two frames take the smaller, one is trusted, none is none, and there is a cap', () => {
-  assert.ok(near(combineBars([0.12, 0.02]), 0.025));
-  assert.ok(near(combineBars([0.1]), 0.105));
+  assert.ok(near(combineBars([0.12, 0.02]), 0.035));
+  assert.ok(near(combineBars([0.1]), 0.115));
   assert.equal(combineBars([0, 0, 0]), 0);
   assert.equal(combineBars([]), 0);
   assert.equal(combineBars([0.45, 0.45, 0.45]), 0.3);

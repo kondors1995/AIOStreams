@@ -10,8 +10,8 @@
 /* The frames are 320x180: read as they are, so a bar's edge isn't rounded away. */
 const WIDTH = 320;
 const HEIGHT = 180;
-/** Cropped past what was seen, so JPEG ringing at a bar's edge leaves no thin line. */
-const MARGIN = 0.005;
+/** Cropped past what was seen: the 320x180 stills blur a bar's edge, which left a thin line on a TV at 0.005. */
+const MARGIN = 0.015;
 /** Brightest channel a bar's pixel may have. */
 const LEVEL = 24;
 /** Never more than this, whatever the frames say. */
