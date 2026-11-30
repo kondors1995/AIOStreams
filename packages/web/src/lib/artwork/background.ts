@@ -1,3 +1,4 @@
+import { focusVisible } from '@/lib/input/focus';
 import React from 'react';
 import { themeVariables } from '@aiostreams/ui/utils/palette';
 import type { JellyfinClient } from '@/lib/jellyfin/client';
@@ -318,7 +319,7 @@ export function useArtTarget(item: BaseItemDto) {
     },
     onPointerLeave: leave,
     onFocus: (e: React.FocusEvent) => {
-      if ((e.target as Element).matches(':focus-visible')) rest();
+      if (focusVisible(e.target as Element)) rest();
     },
     onBlur: leave,
   };

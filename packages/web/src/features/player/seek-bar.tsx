@@ -9,6 +9,10 @@ import type { ThumbnailFeed } from '@/lib/playback/thumbnails';
 import type { Segment } from './segments';
 import { useControlsShown } from './buttons';
 
+/** Chromium 79; a 2020 Samsung TV's would drop the whole `left`. */
+const CLAMP =
+  typeof CSS !== 'undefined' && CSS.supports('left', 'clamp(1px, 2px, 3px)');
+
 const still = () => () => {};
 
 /** How long a skip's picture stays once the skip lands, or once a late picture arrives. */
@@ -178,9 +182,10 @@ export function SeekBar({
             picture && 'w-32 [--half:4rem] sm:w-48 sm:[--half:6rem]'
           )}
           style={{
-            left: picture
-              ? `clamp(var(--half), ${percent(peekMs)}, calc(100% - var(--half)))`
-              : percent(peekMs),
+            left:
+              picture && CLAMP
+                ? `clamp(var(--half), ${percent(peekMs)}, calc(100% - var(--half)))`
+                : percent(peekMs),
           }}
         >
           {picture && (

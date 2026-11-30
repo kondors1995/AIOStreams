@@ -30,6 +30,22 @@ export interface AssLayer extends SubtitleLayer {
 /** Fed events this long past are pruned; seeking back feeds them again. */
 export const PRUNE_AFTER_MS = 60_000;
 
+let modules: boolean | undefined;
+/** Whether the engine starts module workers (Chromium 80): one that doesn't never reads `type`. */
+function moduleWorkers(): boolean {
+  if (modules !== undefined) return modules;
+  modules = false;
+  try {
+    new Worker('data:,', {
+      get type() {
+        modules = true;
+        return 'module' as const;
+      },
+    }).terminate();
+  } catch {}
+  return modules;
+}
+
 export function assLayer(
   surface: PictureSurface,
   source: AssSource,
@@ -66,7 +82,12 @@ export function assLayer(
     if (!same) draw();
   };
 
-  void import('@aiostreams/jassub')
+  // Its worker is a module, which a 2020 Samsung TV (Chromium 69) can't start:
+  // failing at once leaves the subtitle to the plain-text fallback.
+  void (moduleWorkers()
+    ? import('@aiostreams/jassub')
+    : Promise.reject(new Error('no module workers'))
+  )
     .then(async ({ default: JASSUB }) => {
       if (destroyed) return;
       created = new JASSUB({

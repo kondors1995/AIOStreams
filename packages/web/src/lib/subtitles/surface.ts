@@ -63,6 +63,20 @@ export function videoSurface(video: HTMLVideoElement): PictureSurface {
     zIndex: () => getComputedStyle(video).zIndex,
     insert: (canvas) => video.after(canvas),
     frames(shown) {
+      // Chromium 83; before it (2020 Samsung TVs) each paint stands in for a frame.
+      if (typeof video.requestVideoFrameCallback !== 'function') {
+        let paint = 0;
+        const tick = () => {
+          shown({
+            mediaTime: video.currentTime,
+            width: video.videoWidth,
+            height: video.videoHeight,
+          });
+          paint = requestAnimationFrame(tick);
+        };
+        paint = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(paint);
+      }
       let callback = 0;
       let animation = 0;
       let lastFrameAt = performance.now();

@@ -1,3 +1,4 @@
+import { focusVisible } from '@/lib/input/focus';
 import { t } from '@lingui/core/macro';
 import React from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -78,7 +79,7 @@ export function useCardPreview(item: BaseItemDto) {
     },
     onPointerLeave: previews.leave,
     onFocus: (e: React.FocusEvent<HTMLElement>) => {
-      if ((e.target as Element).matches(':focus-visible'))
+      if (focusVisible(e.target as Element))
         previews.rest({ item, card: e.currentTarget, byFocus: true });
     },
     onBlur: previews.blur,
@@ -195,7 +196,7 @@ function closeSlide(card: HTMLElement) {
   const layer = frame.querySelector<HTMLElement>('[data-ui=open-card]');
   if (layer) layer.style.visibility = 'hidden';
   for (const el of [frame, layer])
-    el?.getAnimations().forEach((a) => a.cancel());
+    el?.getAnimations?.().forEach((a) => a.cancel());
   const after = following(slide);
   const lefts = after.map((el) => el.offsetLeft);
   slide.style.flexBasis = '';
