@@ -18,6 +18,7 @@ import {
   subtitleLine,
   subtitleScale,
 } from '@/lib/subtitles/style';
+import { isDash, playDash } from '@/lib/playback/dash';
 import { videoSurface, type SubtitleLayer } from '@/lib/subtitles/surface';
 import type {
   EngineFactory,
@@ -439,7 +440,14 @@ export function videoEngine(
         onFullscreen();
         el.autoplay = !next.paused;
         if (next.paused) set({ paused: true });
-        if (linkType(next.url) === HLS && !el.canPlayType(HLS))
+        // A DASH manifest (playback/dash.ts) plays through Shaka, torn down as hls.js is.
+        if (isDash(next.url))
+          hls = {
+            destroy: playDash(el, next.url, (error) =>
+              emit({ type: 'failed', error })
+            ),
+          };
+        else if (linkType(next.url) === HLS && !el.canPlayType(HLS))
           void openHls(
             el,
             next,

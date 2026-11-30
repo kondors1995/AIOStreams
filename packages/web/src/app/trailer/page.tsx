@@ -1,3 +1,4 @@
+import { trailerPlayer } from '@/features/trailers/preview';
 import { t } from '@lingui/core/macro';
 import React from 'react';
 import { BiLinkExternal } from 'react-icons/bi';
@@ -141,7 +142,7 @@ function PlayedTrailer({
 }) {
   const { client } = useSession();
   const video = React.useRef<HTMLVideoElement>(null);
-  const [hostPlayer] = React.useState(() => currentHost().player);
+  const [hostPlayer] = React.useState(trailerPlayer);
   const [fit] = useSetting(settings.video.fit);
   const [subtitleStyle] = useSetting(settings.subtitle.style);
   const source = React.useMemo(

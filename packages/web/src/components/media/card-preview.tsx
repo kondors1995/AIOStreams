@@ -31,6 +31,7 @@ import { Artwork, ProgressBar } from './cards';
 import { CachedImage } from '@/components/cached-image';
 import { Scores, scoresOf } from './scores';
 import { TrailerPreview, useTrailersOn } from '@/features/trailers/preview';
+import { CardTrailer } from '@/features/trailers/card-trailer';
 import { useLatest } from '@/hooks/use-latest';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 
@@ -513,12 +514,14 @@ function Preview({
     });
   }, [at, opened]);
   const trailer = useCardTrailer(opened);
+  // Trailers in the card's own video, where the host's player can't draw in one (Samsung TVs).
+  const inCard = !!currentHost().trailersInPage;
   const open = () => {
     target.card.querySelector<HTMLElement>('a[href], button')?.click();
     onClose();
   };
   // The app's video over it takes the pointer, which the page then sees leave.
-  const lifted = trailer.playing && !!currentHost().player;
+  const lifted = trailer.playing && !!currentHost().player && !inCard;
   const latest = useLatest({ onClose, open });
   React.useEffect(() => {
     if (!lifted) return;
@@ -558,6 +561,8 @@ function Preview({
         target.byFocus &&
           'outline outline-[3px] outline-offset-2 outline-[var(--ring)]',
         tv && 'pointer-events-none',
+        // A Samsung TV draws a video's picture only in a box of its own layer.
+        inCard && 'will-change-transform',
         !opened && 'invisible'
       )}
       onPointerLeave={(e) => e.pointerType === 'mouse' && !lifted && onClose()}
@@ -575,7 +580,16 @@ function Preview({
         onClose();
       }}
     >
-      <div ref={setSpot} className={cn(at.height && 'h-full')}>
+      {trailer.started && inCard && (
+        <div className="absolute inset-0 overflow-hidden">
+          <CardTrailer
+            item={target.item}
+            onShown={trailer.setPlaying}
+            onEnded={trailer.stop}
+          />
+        </div>
+      )}
+      <div ref={setSpot} className={cn('relative', at.height && 'h-full')}>
         <PreviewBody
           listed={target.item}
           trailer={trailer.playing}
@@ -600,7 +614,7 @@ function Preview({
           />
         </div>
       )}
-      {trailer.started && spot && (
+      {trailer.started && !inCard && spot && (
         <TrailerPreview
           item={target.item}
           spot={spot}
@@ -636,6 +650,18 @@ function OpenCard({
   }));
   const [spot, setSpot] = React.useState<HTMLDivElement | null>(null);
   const trailer = useCardTrailer(open);
+  const inCard = !!currentHost().trailersInPage;
+  // A Samsung TV draws a video's picture only where each box clipping it is a
+  // layer of its own; the card's frame clips this one too (the fork's layered()).
+  const layered = inCard && trailer.started;
+  React.useEffect(() => {
+    const frame = spot?.parentElement;
+    if (!layered || !frame) return;
+    frame.style.willChange = 'transform';
+    return () => {
+      frame.style.willChange = '';
+    };
+  }, [layered, spot]);
   React.useEffect(() => {
     slideOf(target.card)?.toggleAttribute('data-trailer', trailer.playing);
   }, [target.card, trailer.playing]);
@@ -647,9 +673,18 @@ function OpenCard({
       style={{ width: size.opened }}
       className={cn(
         'pointer-events-none absolute inset-y-0 start-0 overflow-hidden rounded-[inherit]',
+        // A Samsung TV draws a video's picture only in a box of its own layer.
+        inCard && 'will-change-transform',
         !open && 'invisible'
       )}
     >
+      {trailer.started && inCard && (
+        <CardTrailer
+          item={item}
+          onShown={trailer.setPlaying}
+          onEnded={trailer.stop}
+        />
+      )}
       <PreviewBody listed={item} trailer={trailer.playing} fill />
       {grows && (
         <div
@@ -665,7 +700,7 @@ function OpenCard({
           />
         </div>
       )}
-      {trailer.started && spot && (
+      {trailer.started && !inCard && spot && (
         <TrailerPreview
           item={item}
           spot={spot}

@@ -102,12 +102,19 @@ interface Probe {
 
 let probed: Probe | undefined;
 
+/** The host's player, unless trailers play in the page's video there. */
+export function trailerPlayer(): EngineFactory | undefined {
+  const host = currentHost();
+  return host.trailersInPage ? undefined : host.player;
+}
+
 function probe(): Probe {
   if (probed) return probed;
   const host = currentHost();
   if (host.play) return (probed = { framed: false, ownVolume: false });
-  if (!host.player) return (probed = { framed: true, ownVolume: false });
-  const engine = host.player(() => {}, {});
+  const player = trailerPlayer();
+  if (!player) return (probed = { framed: true, ownVolume: false });
+  const engine = player(() => {}, {});
   return (probed = {
     framed: !!engine.setFrame,
     ownVolume: !!engine.ownVolume,
@@ -369,7 +376,7 @@ export function TrailerPreview(props: TrailerPreviewProps) {
       url={found.url}
       originalLanguage={found.originalLanguage}
       prefs={prefs.prefs}
-      host={currentHost().player}
+      host={trailerPlayer()}
       full={full}
       onExitFull={props.onExitFull}
       onPrevious={at > 0 ? () => setAt(at - 1) : undefined}

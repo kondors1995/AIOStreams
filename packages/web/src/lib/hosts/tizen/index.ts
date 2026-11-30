@@ -1,5 +1,6 @@
 import type { Host } from '..';
 import { youTubeResolver } from '@/lib/hosts/youtube';
+import { dashOf } from './youtube-dash';
 import { avPlayEngine } from './player';
 
 export interface AvPlayTrack {
@@ -117,7 +118,10 @@ export function tizenHost(): Host | null {
     exit: () => window.tizen?.application.getCurrentApplication().exit(),
     start: registerMediaKeys,
     // The packaged app may ask any host (`<access origin="*">` in config.xml).
-    resolveYouTube: youTubeResolver((url, init) => fetch(url, init)),
+    resolveYouTube: youTubeResolver((url, init) => fetch(url, init), dashOf),
+    // AVPlay draws a small picture in the wrong place on a 2020 TV and plays a
+    // trailer's lowest size there; the page's video, through hls.js, does neither.
+    trailersInPage: true,
     ...(window.webapis?.avplay && {
       player: avPlayEngine,
       playerFeatures: ['audio'],

@@ -51,10 +51,17 @@ export type TrailerPlayback =
 async function playbackOf(url: string): Promise<TrailerPlayback> {
   const id = youTubeId(url);
   if (!id) return { kind: 'video', url };
-  const { resolveYouTube } = currentHost();
+  const { resolveYouTube, trailersInPage } = currentHost();
   if (resolveYouTube) {
-    const stream = await resolveYouTube(id);
-    return stream ? { kind: 'video', ...stream } : { kind: 'external', url };
+    // A host whose trailers play in the page's video can take DASH (playback/dash.ts).
+    const stream = await resolveYouTube(id, { dash: trailersInPage });
+    return stream
+      ? {
+          kind: 'video',
+          url: stream.url,
+          originalLanguage: stream.originalLanguage,
+        }
+      : { kind: 'external', url };
   }
   // YouTube's embed refuses a page without a web address.
   return location.protocol.startsWith('http')

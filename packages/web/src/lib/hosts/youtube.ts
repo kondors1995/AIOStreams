@@ -119,18 +119,22 @@ function player(
 async function ask(
   via: FetchPastCors,
   client: Client,
-  videoId: string
+  videoId: string,
+  dash?: DashOf
 ): Promise<YouTubeStream | null> {
   let visitor: string | null = null;
   for (let i = 0; i < 2; i++) {
     const answer = await player(via, client, videoId, visitor);
     if (answer.playabilityStatus?.status === 'OK') {
       const streaming = answer.streamingData ?? {};
+      const manifest = dash?.(streaming.adaptiveFormats ?? []);
+      if (manifest)
+        return { url: manifest, originalLanguage: originalLanguage(streaming) };
       const url = client.hls
         ? streaming.hlsManifestUrl
         : streaming.formats?.find((f) => f.url)?.url;
       return url
-        ? { url, originalLanguage: originalLanguage(streaming) }
+        ? { url, originalLanguage: originalLanguage(streaming), dash: false }
         : null;
     }
     // Without a visitor id YouTube refuses, but hands one out for the next ask.
@@ -140,18 +144,31 @@ async function ask(
   return null;
 }
 
-/** Asks YouTube's player API as its apps do. The links only play from the address that asked, so the TV asks itself. */
+/** A DASH manifest's address made of a video's adaptive formats, or null. */
+type DashOf = (adaptiveFormats: readonly unknown[]) => string | null;
+
+/**
+ * Asks YouTube's player API as its apps do. The links only play from the address that asked, so the TV asks itself.
+ * With `dashOf`, a caller that asks for `dash` gets a DASH manifest where any client has one, before HLS or 360p.
+ */
 export const youTubeResolver =
-  (via: FetchPastCors) =>
-  async (videoId: string): Promise<YouTubeStream | null> => {
+  (via: FetchPastCors, dashOf?: DashOf) =>
+  async (
+    videoId: string,
+    options?: { dash?: boolean }
+  ): Promise<YouTubeStream | null> => {
     if (!/^[\w-]{11}$/.test(videoId)) return null;
+    const dash = options?.dash ? dashOf : undefined;
+    // Kept while another client may still have DASH.
+    let fallback: YouTubeStream | null = null;
     for (const client of CLIENTS) {
       try {
-        const stream = await ask(via, client, videoId);
-        if (stream) return stream;
+        const stream = await ask(via, client, videoId, dash);
+        if (stream && (!dash || stream.dash !== false)) return stream;
+        fallback ??= stream;
       } catch (error) {
         appLog('warn', `youtube ${client.name}: ${String(error)}`);
       }
     }
-    return null;
+    return fallback;
   };

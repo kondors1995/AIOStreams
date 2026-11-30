@@ -26,6 +26,7 @@
       "lib/jellyfin/servers.ts": 1
     },
     "requestVideoFrameCallback (Chrome 83)": {
+      "lib/playback/dash.ts": 2,
       "lib/playback/webgpu.ts": 1,
       "lib/subtitles/surface.ts": 3
     },

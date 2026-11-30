@@ -50,6 +50,8 @@ export interface Hearing {
 export interface YouTubeStream {
   url: string;
   originalLanguage?: string;
+  /** False for HLS or a muxed file where a DASH manifest could have been asked for. */
+  dash?: false;
 }
 
 /**
@@ -75,6 +77,8 @@ export interface Host {
   player?: EngineFactory;
   /** The player opens video files on the device by their path. */
   playsFiles?: boolean;
+  /** Trailers play in the page's own video, not `player`. */
+  trailersInPage?: boolean;
   playerFeatures?: readonly PlayerFeature[];
   /** The app's own player takes over from the page and plays on through the `next` item ids. */
   play?(
@@ -113,7 +117,11 @@ export interface Host {
   downloads?: DownloadsHost;
   fetchFile?: FetchPastCors;
   /** A YouTube video's stream, which only plays from the address that asked. */
-  resolveYouTube?(id: string): Promise<YouTubeStream | null>;
+  resolveYouTube?(
+    id: string,
+    /** `dash`: a DASH manifest where there is one, which only the page's video plays (`playback/dash.ts`). */
+    options?: { dash?: boolean }
+  ): Promise<YouTubeStream | null>;
   /** Torrents streamed by the app's own engine. */
   streams?: EngineStreams;
   /** Shows these above the on-screen keyboard's keys, for the field it types into. */

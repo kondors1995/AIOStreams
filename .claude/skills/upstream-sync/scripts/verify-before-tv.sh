@@ -16,7 +16,7 @@ run "install (frozen lockfile; the web app and the Tizen package only)" pnpm ins
 run "core build (web's types come from it)" pnpm -F @aiostreams/core build
 run "web typecheck" pnpm -F @aiostreams/web typecheck
 run "web lint (includes lingui/no-unlocalized-strings)" pnpm -F @aiostreams/web lint
-run "web tests: CSS fallbacks, trailer 1080p cap, Chromium 69 static ratchets" pnpm -F @aiostreams/web test
+run "web tests: CSS fallbacks, black-bar detection, Chromium 69 static ratchets" pnpm -F @aiostreams/web test
 run "translation catalogs" bash -ec '
   pnpm -F @aiostreams/web i18n:extract >/dev/null
   # Only the source catalog and the generated ones are ours; every other language belongs to Weblate.
