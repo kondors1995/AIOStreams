@@ -93,6 +93,8 @@ if (platform === 'webos') {
     (text) => text.replace('<widget ', `<widget version="${version}" `),
     ['$WEBAPIS/webapis/webapis.js']
   );
+  // WebGPU-Player loads only where navigator.gpu is, which no Samsung TV has; it's most of the package.
+  rmSync(join(stage, 'static/webgpu-player'), { recursive: true, force: true });
   const profile = process.env.TIZEN_PROFILE;
   if (profile) sign(stage, profile);
   else writeUnsigned(stage, join(out, 'AIOStreams.wgt'));
