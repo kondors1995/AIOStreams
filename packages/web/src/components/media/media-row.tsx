@@ -339,7 +339,7 @@ function NativeRow({
       const range = el.scrollWidth - el.clientWidth;
       if (onEnd && (range <= 1 || scrolled(el) / range > 0.7)) onEnd();
       const row = content.current;
-      const [first, second] = row?.children ?? [];
+      const [first, second, third] = row?.children ?? [];
       if (
         !onView ||
         !row ||
@@ -347,8 +347,15 @@ function NativeRow({
         !(second instanceof HTMLElement)
       )
         return;
-      // The cards are all one width.
-      const pitch = startOf(second, row) - startOf(first, row);
+      // The cards are all one width, save one opened by focus (open-card.tsx),
+      // which can't be both of the first two: the narrower step is theirs.
+      const pitch =
+        third instanceof HTMLElement
+          ? Math.min(
+              startOf(second, row) - startOf(first, row),
+              startOf(third, row) - startOf(second, row)
+            )
+          : startOf(second, row) - startOf(first, row);
       const from = scrolled(el) - startOf(row, el) - startOf(first, row);
       if (pitch > 0)
         onView(

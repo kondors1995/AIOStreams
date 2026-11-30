@@ -10,6 +10,7 @@ import { Anchor } from '@/components/anchor';
 import { MediaRow } from './media-row';
 import { PosterCard } from './cards';
 import { ItemMenu } from './item-menu';
+import { OpenCard, OPEN_ROW_ITEM } from './open-card';
 
 export const ROW_PAGE = 20;
 
@@ -26,6 +27,7 @@ export function ItemsRow({
   label,
   link,
   first,
+  open = false,
 }: {
   id: string;
   parentId: string;
@@ -34,6 +36,8 @@ export function ItemsRow({
   label?: string | null;
   link: string;
   first: boolean;
+  /** Posters open out on focus (the open cards setting, open-card.tsx). */
+  open?: boolean;
 }) {
   const { client } = useSession();
   const [ref, near] = useNear<HTMLElement>('400px', first);
@@ -49,35 +53,40 @@ export function ItemsRow({
   const landscape =
     items.length > 0 &&
     items.filter((i) => cardShape(i) === 'landscape').length > items.length / 2;
+  const opens = open && !landscape;
   // Made again only with the items, as the row renders for its paging too.
   const cards = React.useMemo(
     () =>
       near &&
       items.map((item) => (
         <ItemMenu key={item.Id} item={item}>
-          <PosterCard
-            href={href(itemPath(item))}
-            shape={landscape ? 'landscape' : cardShape(item)}
-            image={(width) =>
-              cardImages(
-                client,
-                item,
-                landscape ? 'landscape' : cardShape(item),
-                { maxWidth: width }
-              )
-            }
-            animated={animatedPosterOf(item)}
-            title={item.Name ?? ''}
-            subtitle={itemSubtitle(item)}
-            itemType={item.Type}
-            watched={item.UserData?.Played}
-            favourite={item.UserData?.IsFavorite}
-            unwatched={item.UserData?.UnplayedItemCount ?? undefined}
-            progress={progressOf(item)}
-          />
+          {opens ? (
+            <OpenCard href={href(itemPath(item))} item={item} />
+          ) : (
+            <PosterCard
+              href={href(itemPath(item))}
+              shape={landscape ? 'landscape' : cardShape(item)}
+              image={(width) =>
+                cardImages(
+                  client,
+                  item,
+                  landscape ? 'landscape' : cardShape(item),
+                  { maxWidth: width }
+                )
+              }
+              animated={animatedPosterOf(item)}
+              title={item.Name ?? ''}
+              subtitle={itemSubtitle(item)}
+              itemType={item.Type}
+              watched={item.UserData?.Played}
+              favourite={item.UserData?.IsFavorite}
+              unwatched={item.UserData?.UnplayedItemCount ?? undefined}
+              progress={progressOf(item)}
+            />
+          )}
         </ItemMenu>
       )),
-    [near, items, landscape, client]
+    [near, items, landscape, client, opens]
   );
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
   const more = React.useCallback(() => {
@@ -102,6 +111,7 @@ export function ItemsRow({
         </Anchor>
       }
       shape={landscape ? 'wide' : 'poster'}
+      itemClass={opens ? OPEN_ROW_ITEM : undefined}
       loading={!near || (!pages.data && !pages.isError)}
       waiting={!near}
       loadingMore={isFetchingNextPage}

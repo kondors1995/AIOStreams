@@ -147,6 +147,10 @@ export function BrowsingSection() {
   const [cardPreview, setCardPreview] = useSetting(
     settings.interface.cardPreview
   );
+  const [openCards, setOpenCards] = useSetting(settings.interface.openCards);
+  const [discoverTrailers, setDiscoverTrailers] = useSetting(
+    settings.interface.discoverTrailers
+  );
   const [trailers, setTrailers] = useSetting(settings.interface.trailers);
   const [trailerSound, setTrailerSound] = useSetting(
     settings.interface.trailerSound
@@ -205,6 +209,24 @@ export function BrowsingSection() {
               onValueChange={setCardPreview}
             />
           </DeviceOnly>
+        )}
+        {currentHost().tv && (
+          <>
+            <Switch
+              side="right"
+              label={t`Open cards`}
+              help={t`The poster focus rests on opens out to its landscape picture, with its details under it and its trailer after a moment, in the rows and the grid of Discover. In place of the card preview.`}
+              value={openCards}
+              onValueChange={setOpenCards}
+            />
+            <Switch
+              side="right"
+              label={t`Trailers on Discover`}
+              help={t`Plays a trailer in the opened card of Discover's grid. Off, those cards open with their picture and details only; the rows on Home still play theirs.`}
+              value={discoverTrailers}
+              onValueChange={setDiscoverTrailers}
+            />
+          </>
         )}
       </SettingsCard>
       <SettingsCard name="trailers" title={t`Trailers`} holds="device">

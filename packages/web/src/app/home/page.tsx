@@ -92,6 +92,9 @@ export function HomePage() {
   const views = useViews();
   const [featured] = useSetting(settings.interface.featured);
   const [mergeNextUp] = useSetting(settings.interface.mergeNextUp);
+  // A TV's posters open out on focus (open-card.tsx), in place of the card preview.
+  const [openCardsOn] = useSetting(settings.interface.openCards);
+  const openCards = openCardsOn && !!currentHost().tv;
   const continueItems = React.useMemo(
     () =>
       mergeRows(resume.data?.Items, mergeNextUp ? nextUp.data?.Items : null),
@@ -184,7 +187,12 @@ export function HomePage() {
         </div>
       ) : (
         onHome.map((view, i) => (
-          <LibraryRow key={view.Id} view={view} first={i === 0} />
+          <LibraryRow
+            key={view.Id}
+            view={view}
+            first={i === 0}
+            open={openCards}
+          />
         ))
       )}
     </>
@@ -200,7 +208,11 @@ export function HomePage() {
       >
         <div
           data-ui="home-rows"
-          className="space-y-10 px-4 pb-16 pt-8 lg:ps-0 lg:pe-10"
+          className={cn(
+            'space-y-10 px-4 pb-16 pt-8 lg:ps-0 lg:pe-10',
+            // A poster's height in the rows whose cards open (open-card.tsx).
+            openCards && '[--card-h:18rem]'
+          )}
         >
           {rows}
         </div>
@@ -215,7 +227,8 @@ export function HomePage() {
           heroItems.length || heroLoading
             ? 'relative z-[1] space-y-10 px-4 pt-2 lg:ps-0 lg:pe-10'
             : ['relative z-[1] space-y-10 px-4 lg:ps-0 lg:pe-10', PAGE_TOP],
-          noCatalogs && 'flex flex-1 flex-col'
+          noCatalogs && 'flex flex-1 flex-col',
+          openCards && '[--card-h:18rem]'
         )}
       >
         {/* A card rested on grows into a preview, as the hero doesn't follow it. */}
@@ -378,7 +391,15 @@ function LiveRow() {
   );
 }
 
-function LibraryRow({ view, first }: { view: BaseItemDto; first: boolean }) {
+function LibraryRow({
+  view,
+  first,
+  open,
+}: {
+  view: BaseItemDto;
+  first: boolean;
+  open: boolean;
+}) {
   const { stock } = useServerInfo();
   return (
     <ItemsRow
@@ -394,6 +415,7 @@ function LibraryRow({ view, first }: { view: BaseItemDto; first: boolean }) {
       label={libraryLabel(view)}
       link={to.discover(view.Id!)}
       first={first}
+      open={open}
     />
   );
 }

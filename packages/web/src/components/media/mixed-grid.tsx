@@ -10,6 +10,7 @@ import { ItemMenu } from './item-menu';
 import { CardPreviewHost } from './card-preview';
 import { CardGrid, fadeIn } from './media-row';
 import { NearCell } from './near-cell';
+import { GridOpenCard } from './grid-open-card';
 
 const FIRST_DRAWN = 30;
 
@@ -18,10 +19,13 @@ export function MixedGrid({
   items,
   client,
   loading,
+  opens = false,
 }: {
   items: BaseItemDto[];
   client: JellyfinClient;
   loading?: boolean;
+  /** Posters open out over their neighbours on focus (grid-open-card.tsx). */
+  opens?: boolean;
 }) {
   const height = React.useRef(0);
   const landscape =
@@ -46,30 +50,45 @@ export function MixedGrid({
             {...fadeIn(i)}
           >
             <ItemMenu item={child}>
-              <PosterCard
-                href={href(itemPath(child))}
-                shape={landscape ? 'landscape' : cardShape(child)}
-                image={(width) =>
-                  cardImages(
-                    client,
-                    child,
-                    landscape ? 'landscape' : cardShape(child),
-                    { maxWidth: width }
-                  )
-                }
-                animated={animatedPosterOf(child)}
-                title={child.Name ?? ''}
-                subtitle={itemSubtitle(child)}
-                itemType={child.Type}
-                watched={child.UserData?.Played}
-                favourite={child.UserData?.IsFavorite}
-                unwatched={child.UserData?.UnplayedItemCount ?? undefined}
-                progress={progressOf(child)}
-              />
+              <OpenIn opens={opens && !landscape} item={child}>
+                <PosterCard
+                  href={href(itemPath(child))}
+                  shape={landscape ? 'landscape' : cardShape(child)}
+                  image={(width) =>
+                    cardImages(
+                      client,
+                      child,
+                      landscape ? 'landscape' : cardShape(child),
+                      { maxWidth: width }
+                    )
+                  }
+                  animated={animatedPosterOf(child)}
+                  title={child.Name ?? ''}
+                  subtitle={itemSubtitle(child)}
+                  itemType={child.Type}
+                  watched={child.UserData?.Played}
+                  favourite={child.UserData?.IsFavorite}
+                  unwatched={child.UserData?.UnplayedItemCount ?? undefined}
+                  progress={progressOf(child)}
+                />
+              </OpenIn>
             </ItemMenu>
           </NearCell>
         ))}
       </CardGrid>
     </CardPreviewHost>
   );
+}
+
+/** The card wrapped to open out on focus, or as it is. */
+function OpenIn({
+  opens,
+  item,
+  children,
+}: {
+  opens: boolean;
+  item: BaseItemDto;
+  children: React.ReactNode;
+}) {
+  return opens ? <GridOpenCard item={item}>{children}</GridOpenCard> : children;
 }

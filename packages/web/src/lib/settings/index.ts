@@ -473,6 +473,9 @@ export const settings = {
     ),
     mergeNextUp: syncedFlag('mergeNextUp', true),
     combineSearch: syncedFlag('combineSearch'),
+    /** A TV's posters in home's rows and Discover's grid open out on focus (open-card.tsx), in place of the card preview. */
+    openCards: syncedFlag('openCards'),
+    discoverTrailers: syncedFlag('discoverTrailers', true),
     blurSpoilers: syncedFlag('blurSpoilers'),
     heroMode: syncedChoice<HeroMode>('heroMode', HERO_MODES, 'rotate'),
     heroSeconds: syncedChoice<number>('heroSeconds', HERO_SECONDS, 9),

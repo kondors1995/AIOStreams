@@ -83,6 +83,9 @@ export function dashManifest(
 }
 /* eslint-enable lingui/no-unlocalized-strings */
 
+/** Loads Shaka ahead, so a first trailer doesn't wait on loading and parsing it. */
+export const preloadShaka = () => void import('shaka-player').catch(() => {});
+
 /**
  * Answers Shaka's questions about the TV's panel ourselves: no 4K or 8K, no
  * HDR, as the trailers playing through here (YouTube's, up to 1080p; titles

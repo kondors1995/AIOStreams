@@ -213,7 +213,10 @@ function closeSlide(card: HTMLElement) {
 }
 
 export function CardPreviewHost({ children }: { children: React.ReactNode }) {
-  const [enabled] = useSetting(settings.interface.cardPreview);
+  const [previewOn] = useSetting(settings.interface.cardPreview);
+  // A TV's open cards (open-card.tsx) take its place.
+  const [openCards] = useSetting(settings.interface.openCards);
+  const enabled = previewOn && !(openCards && currentHost().tv);
   const pointer = useMediaQuery(
     '(min-width: 1024px) and (hover: hover) and (pointer: fine)'
   );

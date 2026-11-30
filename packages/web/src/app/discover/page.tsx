@@ -18,7 +18,13 @@ import {
 import { useInView } from '@/hooks/use-in-view';
 import { libraryLabel } from '@/lib/format';
 import { navigate, to } from '@/lib/paths';
-import { lastCatalog, rememberCatalog } from '@/lib/settings';
+import {
+  lastCatalog,
+  rememberCatalog,
+  settings,
+  useSetting,
+} from '@/lib/settings';
+import { currentHost } from '@/lib/hosts';
 import { useFeature, useServerInfo } from '@/lib/jellyfin/server-info';
 import {
   SORTS,
@@ -222,6 +228,9 @@ export function DiscoverPage({
   genre?: string;
   kind?: string;
 }) {
+  // As the home's rows: a TV's posters open out (grid-open-card.tsx).
+  const [openCards] = useSetting(settings.interface.openCards);
+  const opens = openCards && !!currentHost().tv;
   const { client } = useSession();
   const views = useViews();
   const genres = useGenres(viewId);
@@ -437,6 +446,7 @@ export function DiscoverPage({
                 items={items}
                 client={client}
                 loading={pages.isLoading}
+                opens={opens}
               />
             </div>
             {!pages.isLoading && !items.length && (
