@@ -1,0 +1,52 @@
+{
+  "missing": {
+    "Intl.Locale / DurationFormat": {
+      "app/calendar/page.tsx": 1
+    },
+    "dateStyle / timeStyle": {
+      "app/history/page.tsx": 2
+    },
+    "popover / showPopover": {
+      "app/item/_components/rating.tsx": 1,
+      "components/media/overview.tsx": 3
+    },
+    "getAnimations (Chrome 84)": {
+      "components/shell/glass-surface.tsx": 1
+    },
+    "checkVisibility": {
+      "hooks/use-in-view.ts": 1
+    },
+    ":focus-visible in matches() (throws)": {
+      "lib/input/focus.ts": 1
+    },
+    "crypto.randomUUID": {
+      "lib/jellyfin/client.ts": 1
+    },
+    "AbortSignal.timeout / any": {
+      "lib/jellyfin/servers.ts": 1
+    },
+    "requestVideoFrameCallback (Chrome 83)": {
+      "lib/playback/webgpu.ts": 1,
+      "lib/subtitles/surface.ts": 3
+    },
+    "userAgentData": {
+      "lib/usage-stats.ts": 2
+    }
+  },
+  "mountReads": {
+    "layout reads in layout effects and ref callbacks": {
+      "app/item/_components/seasons.tsx": 2,
+      "app/live-tv/_components/guide.tsx": 7,
+      "components/media/overview.tsx": 2,
+      "components/media/season-pills.tsx": 2,
+      "components/shell/glass-surface.tsx": 3,
+      "components/shell/nav/corner-menu.tsx": 4,
+      "features/live-tv/channel-list.tsx": 5,
+      "features/party/chat.tsx": 3,
+      "features/player/mini-player.tsx": 1,
+      "features/player/scrub-strip.tsx": 2,
+      "features/trailers/preview.tsx": 1,
+      "features/versions/version-list.tsx": 1
+    }
+  }
+}

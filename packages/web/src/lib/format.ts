@@ -1,4 +1,4 @@
-import { t } from '@lingui/core/macro';
+import { plural, t } from '@lingui/core/macro';
 import { formatLocale } from './i18n';
 import { settings } from './settings';
 import { appBridge } from './hosts/shell/bridge';
@@ -21,6 +21,10 @@ export function dateFormat(
   }
   return format;
 }
+
+/** As `toLocaleString` has it for a bad date, which `format` throws on. */
+const dated = (format: Intl.DateTimeFormat, date: Date | number) =>
+  Number.isNaN(+date) ? String(new Date(date)) : format.format(date);
 
 export function ticksToMs(ticks: number | null | undefined): number {
   return ticks ? Math.round(ticks / TICKS_PER_MS) : 0;
@@ -56,16 +60,23 @@ export function relativeTime(at: number | null | undefined): string {
   if (!at) return '';
   const diff = Date.now() - at;
   if (diff < 60_000) return t`just now`;
-  const format = new Intl.RelativeTimeFormat(formatLocale(), {
+  if (diff >= 7 * 86_400_000) return dated(dateFormat(), at);
+  const [count, unit] =
+    diff < 3_600_000
+      ? [Math.floor(diff / 60_000), 'minute' as const]
+      : diff < 86_400_000
+        ? [Math.floor(diff / 3_600_000), 'hour' as const]
+        : [Math.floor(diff / 86_400_000), 'day' as const];
+  // Chromium 69 (2020 Samsung TVs) has no RelativeTimeFormat.
+  if (!Intl.RelativeTimeFormat)
+    return unit === 'minute'
+      ? plural(count, { one: '# minute ago', other: '# minutes ago' })
+      : unit === 'hour'
+        ? plural(count, { one: '# hour ago', other: '# hours ago' })
+        : plural(count, { one: '# day ago', other: '# days ago' });
+  return new Intl.RelativeTimeFormat(formatLocale(), {
     style: 'short',
-  });
-  if (diff < 3_600_000)
-    return format.format(-Math.floor(diff / 60_000), 'minute');
-  if (diff < 86_400_000)
-    return format.format(-Math.floor(diff / 3_600_000), 'hour');
-  if (diff < 7 * 86_400_000)
-    return format.format(-Math.floor(diff / 86_400_000), 'day');
-  return dateFormat().format(at);
+  }).format(-count, unit);
 }
 
 /** `S01E04`, or `E04` for absolute numbering. */
@@ -197,7 +208,8 @@ export const markLabel = (mark: EpisodeMark) =>
 
 /** `20 Jan 2008` */
 export function shortDate(iso: string): string {
-  return dateFormat({ day: 'numeric', month: 'short', year: 'numeric' }).format(
+  return dated(
+    dateFormat({ day: 'numeric', month: 'short', year: 'numeric' }),
     airDay(iso)
   );
 }
@@ -235,15 +247,14 @@ export function hourCycle(): Pick<Intl.DateTimeFormatOptions, 'hourCycle'> {
 
 /** `7:30 PM` or `19:30` */
 export const clockTime = (at: Date | number) =>
-  dateFormat({ hour: 'numeric', minute: '2-digit', ...hourCycle() }).format(at);
+  dated(dateFormat({ hour: 'numeric', minute: '2-digit', ...hourCycle() }), at);
 
 /** `Sun, 28 Sep` */
 export function dayLabel(iso: string): string {
-  return dateFormat({
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }).format(airDay(iso));
+  return dated(
+    dateFormat({ weekday: 'short', day: 'numeric', month: 'short' }),
+    airDay(iso)
+  );
 }
 
 /** `today`, `tomorrow`, `in 6 days` or `in 3 weeks`, counted in calendar days. */
@@ -253,12 +264,28 @@ export function untilLabel(iso: string): string {
   const days = Math.round(
     (midnight(airDay(iso)) - midnight(new Date())) / DAY_MS
   );
-  const format = new Intl.RelativeTimeFormat(formatLocale(), {
+  const [count, unit] =
+    days < 14
+      ? [days, 'day' as const]
+      : [Math.round(days / 7), 'week' as const];
+  // Chromium 69 (2020 Samsung TVs) has no RelativeTimeFormat.
+  if (!Intl.RelativeTimeFormat) {
+    const n = Math.abs(count);
+    if (unit === 'day') {
+      if (count === 0) return t`today`;
+      if (count === 1) return t`tomorrow`;
+      if (count === -1) return t`yesterday`;
+      return count < 0
+        ? plural(n, { one: '# day ago', other: '# days ago' })
+        : plural(n, { one: 'in # day', other: 'in # days' });
+    }
+    return count < 0
+      ? plural(n, { one: '# week ago', other: '# weeks ago' })
+      : plural(n, { one: 'in # week', other: 'in # weeks' });
+  }
+  return new Intl.RelativeTimeFormat(formatLocale(), {
     numeric: 'auto',
-  });
-  return days < 14
-    ? format.format(days, 'day')
-    : format.format(Math.round(days / 7), 'week');
+  }).format(count, unit);
 }
 
 export function airedLabel(item: BaseItemDto): string {

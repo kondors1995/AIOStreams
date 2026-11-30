@@ -568,6 +568,9 @@ function WideSettings({
         onValueChange={open}
         activationMode="manual"
         marked={focused ?? undefined}
+        // A TV's marker is the static active style: sliding it between tabs
+        // measures the page's layout each time focus moves (250-360 ms).
+        animated={!currentHost().tv}
         variant="pill"
         className="grid w-full grid-cols-[240px,1fr] gap-6"
         triggerClass={cn(
