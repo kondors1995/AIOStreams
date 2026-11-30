@@ -457,16 +457,14 @@ html.no-focus-visible:not([data-pointer-focus])
 }
 /* A card's ring, rounded too: the gap the outline offset leaves, then the ring, both as shadows.
    It fades in (the transition is on the focused state only, so it goes at once as focus moves on). */
-/* As Netflix's TV app draws it: a thin, crisp ring a little off the picture,
-   both following its corners, fading in as focus arrives. */
+/* As Netflix's TV app draws it: a thin, crisp ring on the picture's edge,
+   following its corners, fading in as focus arrives. */
 html.no-focus-visible:not([data-pointer-focus])
   [data-focus='own']:focus
   [data-focus-frame] {
   outline: none !important;
   transition: var(--ring-transition);
-  box-shadow:
-    0 0 0 3px var(--background, #070707),
-    0 0 0 5px var(--ring) !important;
+  box-shadow: 0 0 0 2px var(--ring) !important;
 }
 html.no-focus-visible #root:focus,
 html.no-focus-visible:not([data-pointer-focus])

@@ -239,6 +239,18 @@ export function OpenTrailer({
   const wanted = React.useRef(play);
   wanted.current = play;
   const [shown, setShown] = React.useState(false);
+  // A 2020 Samsung TV draws a video above the page in its own box, square,
+  // whatever rounds the frame: while one shows, the frame (and the ring that
+  // follows it) is barely rounded, so no corner pokes past the ring.
+  React.useEffect(() => {
+    const frame =
+      video.current?.parentElement?.closest<HTMLElement>('.overflow-hidden');
+    if (!shown || !frame) return;
+    frame.style.borderRadius = '3px';
+    return () => {
+      frame.style.borderRadius = '';
+    };
+  }, [shown]);
   // How much larger than the card the video is drawn, `contain`-fitted as
   // YouTube's own frames are, to crop the black bars it carries (a widescreen
   // film, a 4:3 show). Unknown, it is `cover`ed at the card's size.
