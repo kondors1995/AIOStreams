@@ -1,4 +1,5 @@
 import { storedMap } from '@/lib/storage';
+import { unsupportedOnTv } from './support';
 import type { PlaybackInfoResponse, SourceInfo } from '@/lib/jellyfin/types';
 
 export interface LastVersion {
@@ -50,12 +51,20 @@ export function isNotice(source: SourceInfo): boolean {
   return source.Type === 'Placeholder';
 }
 
+/** Versions that can play. Those a TV can't decode go last, so whatever takes the first takes one it plays. */
 export function playableSources(
   info: PlaybackInfoResponse | undefined
 ): SourceInfo[] {
-  return ((info?.MediaSources ?? []) as SourceInfo[]).filter(
+  const sources = ((info?.MediaSources ?? []) as SourceInfo[]).filter(
     (s) => !isNotice(s)
   );
+  const unplayable = new Set(sources.filter((s) => unsupportedOnTv(s)));
+  return unplayable.size
+    ? [
+        ...sources.filter((s) => !unplayable.has(s)),
+        ...sources.filter((s) => unplayable.has(s)),
+      ]
+    : sources;
 }
 
 /** Notices by the version each came after, `null` for those before them all. */
@@ -67,9 +76,13 @@ export function placedNotices(
   for (const notice of (info?.MediaSources ?? []) as SourceInfo[]) {
     if (!isNotice(notice)) continue;
     const at = notice.aiostreams?.index ?? Infinity;
-    const after =
-      versions.filter((v) => (v.aiostreams?.index ?? -Infinity) < at).pop() ??
-      null;
+    // By the server's order, as a TV lists versions it can't decode last.
+    const index = (v: SourceInfo) => v.aiostreams?.index ?? -Infinity;
+    const after = versions.reduce<SourceInfo | null>(
+      (best, v) =>
+        index(v) < at && (!best || index(v) >= index(best)) ? v : best,
+      null
+    );
     placed.set(after, [...(placed.get(after) ?? []), notice]);
   }
   return placed;

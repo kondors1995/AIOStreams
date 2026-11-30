@@ -8,7 +8,7 @@ import {
 import type { FileSubtitle } from '@/lib/subtitles/file-subtitle';
 import { subtitleHeight, subtitleScale } from '@/lib/subtitles/style';
 import type { PictureSurface, SubtitleLayer } from '@/lib/subtitles/surface';
-import { ownTrackLabel } from '@/lib/playback/controller';
+import { ofType, ownTrackLabel } from '@/lib/playback/controller';
 import {
   drawSubtitle,
   EMBEDDED as OWN,
@@ -27,42 +27,79 @@ import {
   type ServerSubtitle,
   type VideoFrame,
 } from '@/lib/playback/engine';
+import type { MediaStream, SourceInfo } from '@/lib/jellyfin/types';
 import type { AvPlay } from '.';
+import { cappedBandwidth, trailerAdaptiveInfo } from './trailer-cap';
 
 interface AvTrack {
   index: number;
   language?: string;
   codec?: string;
   label: string;
+  /** The server's entry for it, where it names one. */
+  stream?: MediaStream;
 }
 
 const AVPLAY = 'embedded:';
 const TICK_MS = 250;
 /** Samsung's TVs since 2018 can't decode it. */
 const DTS = /dts/i;
+/** AVPlay lists no more subtitles than this. */
+const MAX_TEXT_TRACKS = 30;
 
-function tracksOf(av: AvPlay, type: 'AUDIO' | 'TEXT'): AvTrack[] {
-  return av
-    .getTotalTrackInfo()
-    .filter((t) => t.type === type)
-    .map((t, i) => {
-      let info: Record<string, string> = {};
-      try {
-        info = JSON.parse(t.extra_info) ?? {};
-      } catch {}
-      const language = info.language ?? info.track_lang;
-      const codec = info.fourCC;
-      return {
-        index: t.index,
+function tracksOf(
+  av: AvPlay,
+  type: 'AUDIO' | 'TEXT',
+  source: SourceInfo
+): AvTrack[] {
+  const listed = av.getTotalTrackInfo().filter((t) => t.type === type);
+  const inFile = ofType(source, type === 'AUDIO' ? 'Audio' : 'Subtitle').filter(
+    (s) => s.DeliveryMethod !== 'External'
+  );
+  // Both list a file's tracks in order, so a place is the same track; where
+  // the lists differ it may not be. The server's numbers aren't the file's.
+  const same =
+    inFile.length === listed.length ||
+    (type === 'TEXT' &&
+      listed.length === MAX_TEXT_TRACKS &&
+      inFile.length > MAX_TEXT_TRACKS);
+  return listed.map((t, i) => {
+    let info: Record<string, string> = {};
+    try {
+      info = JSON.parse(t.extra_info) ?? {};
+    } catch {}
+    const stream = same ? inFile[i] : undefined;
+    const own = [info.language, info.track_lang]
+      .find((l) => typeof l === 'string' && l.trim())
+      ?.trim();
+    // A subtitle's own is cut to two letters and can be wrong (Finnish comes as
+    // `fr`); audio's holds, where the server's can be a guess from the name.
+    const language =
+      (type === 'AUDIO' ? own || stream?.Language : stream?.Language || own) ??
+      undefined;
+    const codec = info.fourCC;
+    return {
+      index: t.index,
+      language,
+      codec,
+      stream,
+      label: ownTrackLabel(
+        stream?.Title ?? (type === 'AUDIO' ? codec : undefined),
         language,
-        codec,
-        label: ownTrackLabel(
-          type === 'AUDIO' ? codec : undefined,
-          language,
-          i + 1
-        ),
-      };
-    });
+        i + 1
+      ),
+    };
+  });
+}
+
+/** The bitrate a trailer's 1080p variants top out at, or null to leave it uncapped. */
+async function trailerCap(url: string): Promise<number | null> {
+  const late = new Promise<null>((done) => setTimeout(() => done(null), 1500));
+  const read = fetch(url)
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((master) => cappedBandwidth(master))
+    .catch(() => null);
+  return Promise.race([read, late]);
 }
 
 function errorMessage(error: unknown): string {
@@ -135,11 +172,24 @@ export const avPlayEngine: EngineFactory = (emit) => {
   let seeking = false;
   let nextSeek: number | null = null;
   let queued: (() => void)[] = [];
+  // AVPlay refuses a track choice until it plays; the last of each kind waits.
+  const waiting = new Map<'AUDIO' | 'TEXT', () => void>();
+  // Whether the page asked for AVPlay's own subtitle text.
+  let avPlayText = false;
   let teardown = () => {};
   const run = (fn: () => void) => {
     if (seeking) queued.push(fn);
     else fn();
   };
+  const choose = (kind: 'AUDIO' | 'TEXT', fn: () => void) =>
+    run(() => {
+      try {
+        fn();
+        waiting.delete(kind);
+      } catch {
+        waiting.set(kind, fn);
+      }
+    });
   let frame: VideoFrame | null = null;
   // AVPlay places its picture in a 1920x1080 space, whatever the screen.
   const place = () => {
@@ -236,7 +286,10 @@ export const avPlayEngine: EngineFactory = (emit) => {
   const avPlayTrackOf = (track: FileSubtitle): AvTrack | undefined => {
     const texts = ownTracks?.filter((t) => t.kind === 'text') ?? [];
     const at = texts.indexOf(track);
-    return texts.length === textTracks.length ? textTracks[at] : undefined;
+    const same =
+      texts.length === textTracks.length ||
+      (textTracks.length === MAX_TEXT_TRACKS && texts.length > MAX_TEXT_TRACKS);
+    return same ? textTracks[at] : undefined;
   };
 
   const listTracks = () => {
@@ -246,6 +299,7 @@ export const avPlayEngine: EngineFactory = (emit) => {
         type: 'audio' as const,
         label: t.label,
         lang: t.language,
+        title: t.stream?.Title ?? undefined,
         unplayable: DTS.test(t.codec ?? ''),
       })),
       ...(ownTracks?.length
@@ -255,6 +309,9 @@ export const avPlayEngine: EngineFactory = (emit) => {
             type: 'subtitle' as const,
             label: t.label,
             lang: t.language,
+            title: t.stream?.Title ?? undefined,
+            forced: t.stream?.IsForced,
+            hearingImpaired: t.stream?.IsHearingImpaired,
           }))),
     ];
     emit({ type: 'tracks', tracks });
@@ -307,11 +364,11 @@ export const avPlayEngine: EngineFactory = (emit) => {
           markLost();
         },
       });
-    run(() => {
-      try {
-        if (native) av.setSelectTrack('TEXT', native.index);
-        av.setSilentSubtitle(!native);
-      } catch {}
+    avPlayText = !!native;
+    if (!native) embeddedCue = null;
+    choose('TEXT', () => {
+      if (native) av.setSelectTrack('TEXT', native.index);
+      av.setSilentSubtitle(!native);
     });
     if (own || native || picked.drawn || !picked.server) return showText();
     fetchCues(picked.server.url, (read) => {
@@ -334,6 +391,8 @@ export const avPlayEngine: EngineFactory = (emit) => {
       seeking = false;
       nextSeek = null;
       queued = [];
+      waiting.clear();
+      avPlayText = false;
       report({
         volume: (audioControl?.getVolume() ?? 100) / 100,
         muted: audioControl?.isMute() ?? false,
@@ -373,8 +432,8 @@ export const avPlayEngine: EngineFactory = (emit) => {
       const onPrepared = () => {
         videoSize = videoSizeOf(av);
         moved.forEach((onMoved) => onMoved());
-        audioTracks = tracksOf(av, 'AUDIO');
-        textTracks = tracksOf(av, 'TEXT');
+        audioTracks = tracksOf(av, 'AUDIO', next.source);
+        textTracks = tracksOf(av, 'TEXT', next.source);
         prepared = true;
         const duration = av.getDuration();
         if (duration) report({ durationMs: duration });
@@ -410,6 +469,8 @@ export const avPlayEngine: EngineFactory = (emit) => {
           onerror: (type: string) =>
             emit({ type: 'failed', error: errorMessage(type) }),
           onsubtitlechange: (duration: number, text: string) => {
+            // AVPlay turns a file's first subtitle on by itself.
+            if (!avPlayText) return;
             const at = position;
             // AVPlay breaks lines with <br> and ends a line, or an empty one, with control characters.
             const line = text
@@ -426,16 +487,23 @@ export const avPlayEngine: EngineFactory = (emit) => {
         av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
         if (next.source.IsInfiniteStream)
           av.setStreamingProperty('USER_AGENT', liveUserAgent(next.headers));
-        // AVPlay starts a trailer's playlist on its smallest size and stays there.
-        if (/^https:\/\/[^/]+\.googlevideo\.com\//.test(next.url))
-          av.setStreamingProperty(
-            'ADAPTIVE_INFO',
-            // eslint-disable-next-line lingui/no-unlocalized-strings -- AVPlay's syntax
-            'STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST'
+        const prepare = () =>
+          av.prepareAsync(onPrepared, (error) =>
+            emit({ type: 'failed', error: errorMessage(error) })
           );
-        av.prepareAsync(onPrepared, (error) =>
-          emit({ type: 'failed', error: errorMessage(error) })
-        );
+        // AVPlay starts a trailer's playlist on its smallest size and stays
+        // there, so it starts on its highest, held at 1080p.
+        if (/^https:\/\/[^/]+\.googlevideo\.com\//.test(next.url))
+          void trailerCap(next.url).then((cap) => {
+            if (file !== next || openedBy !== self) return;
+            try {
+              av.setStreamingProperty('ADAPTIVE_INFO', trailerAdaptiveInfo(cap));
+              prepare();
+            } catch (error) {
+              emit({ type: 'failed', error: errorMessage(error) });
+            }
+          });
+        else prepare();
       } catch (error) {
         emit({ type: 'failed', error: errorMessage(error) });
       }
@@ -444,6 +512,12 @@ export const avPlayEngine: EngineFactory = (emit) => {
         if (seeking) return;
         const state = av.getState();
         if (state !== 'PLAYING' && state !== 'PAUSED') return;
+        waiting.forEach((fn, kind) => {
+          try {
+            fn();
+            waiting.delete(kind);
+          } catch {}
+        });
         position = av.getCurrentTime();
         positionAt = performance.now();
         playing = state === 'PLAYING';
@@ -508,7 +582,9 @@ export const avPlayEngine: EngineFactory = (emit) => {
       audioControl?.setVolume(Math.round(volume * 100));
       audioControl?.setMute(muted);
     },
-    setAudio: (id) => run(() => av.setSelectTrack('AUDIO', Number(id))),
+    // A refusal mustn't throw out of the loaded event; it waits for play.
+    setAudio: (id) =>
+      choose('AUDIO', () => av.setSelectTrack('AUDIO', Number(id))),
     setSubtitle,
     setSubtitles(next) {
       subtitles = next;
