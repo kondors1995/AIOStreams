@@ -70,7 +70,7 @@ Resolve each conflict by keeping upstream's change and our TV addition. Known on
 
 | File | Resolution |
 | --- | --- |
-| `.github/workflows/*` (modify/delete, or new) | `git ls-files .github/workflows \| grep -v tizen-release.yml \| xargs -r git rm -qf` |
+| `.github/workflows/*` (modify/delete, or new) | `git ls-files .github/workflows \| grep -vE 'tizen-release\|upstream-(watch\|sync)' \| xargs -r git rm -qf` |
 | `pnpm-lock.yaml` | take main's (`git checkout --theirs`), then `pnpm install --lockfile-only`, then `pnpm install --frozen-lockfile` |
 | `packages/web/package.json` | keep both sides: ours are `core-js`, `shaka-player`, the `test` script |
 | `packages/web/src/locales/*` | don't edit by hand: take main's, run `pnpm -F @aiostreams/web i18n:extract`; keep en-GB.po, messages.pot, ar-XB.po, en-XA.po; `git checkout main -- de.po pl.po` (Weblate's) |

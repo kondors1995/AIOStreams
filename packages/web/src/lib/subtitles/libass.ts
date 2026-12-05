@@ -42,7 +42,10 @@ function moduleWorkers(): boolean {
         return 'module' as const;
       },
     }).terminate();
-  } catch {}
+  } catch {
+    // Chromium 69 reads `type`, then throws on a module worker.
+    modules = false;
+  }
   return modules;
 }
 
@@ -84,9 +87,10 @@ export function assLayer(
 
   // Its worker is a module, which a 2020 Samsung TV (Chromium 69) can't start:
   // failing at once leaves the subtitle to the plain-text fallback.
-  void (moduleWorkers()
-    ? import('@aiostreams/jassub')
-    : Promise.reject(new Error('no module workers'))
+  void (
+    moduleWorkers()
+      ? import('@aiostreams/jassub')
+      : Promise.reject(new Error('no module workers'))
   )
     .then(async ({ default: JASSUB }) => {
       if (destroyed) return;

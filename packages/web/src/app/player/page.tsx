@@ -572,7 +572,8 @@ function useReporting(
     );
     current.start();
     reporter.current = current;
-    const onHide = () => void current.stop();
+    // Chromium 69 hides the page only after pagehide, so ask for keepalive here.
+    const onHide = () => void current.stop(true);
     window.addEventListener('pagehide', onHide);
     return () => {
       window.removeEventListener('pagehide', onHide);

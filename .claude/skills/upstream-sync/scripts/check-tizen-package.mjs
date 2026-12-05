@@ -32,12 +32,16 @@ const types = {
   '.woff2': 'font/woff2',
 };
 const server = http.createServer((req, res) => {
-  const file = path.join(
-    dir,
-    decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html')
-  );
+  let file = '';
+  try {
+    file = path.resolve(
+      dir,
+      '.' +
+        decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html')
+    );
+  } catch {}
   fs.readFile(file, (error, data) => {
-    if (error) {
+    if (error || !file.startsWith(path.resolve(dir) + path.sep)) {
       res.writeHead(404);
       res.end();
       return;
@@ -48,8 +52,8 @@ const server = http.createServer((req, res) => {
     res.end(data);
   });
 });
-await new Promise((resolve) => server.listen(0, resolve));
-const base = `http://localhost:${server.address().port}`;
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'chromium69-check-'));
 const port = 9400 + Math.floor(Math.random() * 400);
 const chrome = spawn(
