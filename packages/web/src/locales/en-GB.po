@@ -32,6 +32,18 @@ msgstr "{cleared, plural, one {Removed # title from the history} other {Removed 
 msgid "{connected} connected, {sending} sending, {known} known"
 msgstr "{connected} connected, {sending} sending, {known} known"
 
+#: src/lib/format.ts
+msgid "{count, plural, one {# day ago} other {# days ago}}"
+msgstr "{count, plural, one {# day ago} other {# days ago}}"
+
+#: src/lib/format.ts
+msgid "{count, plural, one {# hour ago} other {# hours ago}}"
+msgstr "{count, plural, one {# hour ago} other {# hours ago}}"
+
+#: src/lib/format.ts
+msgid "{count, plural, one {# minute ago} other {# minutes ago}}"
+msgstr "{count, plural, one {# minute ago} other {# minutes ago}}"
+
 #: src/app/settings/playback.tsx
 msgid "{count, plural, one {# minute} other {# minutes}}"
 msgstr "{count, plural, one {# minute} other {# minutes}}"
@@ -184,13 +196,29 @@ msgstr "{movies} and {episodes} watched"
 msgid "{n, plural, one {# badge} other {# badges}}"
 msgstr "{n, plural, one {# badge} other {# badges}}"
 
+#: src/lib/format.ts
+msgid "{n, plural, one {# day ago} other {# days ago}}"
+msgstr "{n, plural, one {# day ago} other {# days ago}}"
+
 #: src/app/settings/_components/version-settings.tsx
 msgid "{n, plural, one {# quick filter} other {# quick filters}}"
 msgstr "{n, plural, one {# quick filter} other {# quick filters}}"
 
+#: src/lib/format.ts
+msgid "{n, plural, one {# week ago} other {# weeks ago}}"
+msgstr "{n, plural, one {# week ago} other {# weeks ago}}"
+
 #: src/app/settings/playback.tsx
 msgid "{n, plural, one {After # episode} other {After # episodes}}"
 msgstr "{n, plural, one {After # episode} other {After # episodes}}"
+
+#: src/lib/format.ts
+msgid "{n, plural, one {in # day} other {in # days}}"
+msgstr "{n, plural, one {in # day} other {in # days}}"
+
+#: src/lib/format.ts
+msgid "{n, plural, one {in # week} other {in # weeks}}"
+msgstr "{n, plural, one {in # week} other {in # weeks}}"
 
 #: src/features/community/browser.tsx
 msgid "{name} added"
@@ -1182,6 +1210,10 @@ msgstr "Code copied"
 msgid "Code or invite link"
 msgstr "Code or invite link"
 
+#: src/components/media/open-card.tsx
+msgid "Collection"
+msgstr "Collection"
+
 #: src/app/discover/page.tsx
 #: src/app/item/_components/collection.tsx
 #: src/app/search/page.tsx
@@ -1810,6 +1842,7 @@ msgid "Drop"
 msgstr "Drop"
 
 #: src/app/item/_components/actions.tsx
+#: src/components/media/item-menu.tsx
 msgid "Drop show"
 msgstr "Drop show"
 
@@ -1869,6 +1902,10 @@ msgstr "Enter this code under Quick Connect in an app already signed in, or appr
 #: src/app/sign-in/page.tsx
 msgid "Enter your password."
 msgstr "Enter your password."
+
+#: src/components/media/open-card.tsx
+msgid "Episode"
+msgstr "Episode"
 
 #: src/components/media/episodes.tsx
 #: src/features/player/pause-screen.tsx
@@ -2846,6 +2883,10 @@ msgstr "Move up"
 msgid "Moves between what's on screen, and to Search and Home. A gamepad's d-pad and left stick move too."
 msgstr "Moves between what's on screen, and to Search and Home. A gamepad's d-pad and left stick move too."
 
+#: src/components/media/open-card.tsx
+msgid "Movie"
+msgstr "Movie"
+
 #: src/app/discover/page.tsx
 #: src/app/favourites/page.tsx
 #: src/app/search/page.tsx
@@ -3387,6 +3428,10 @@ msgstr "Opacity: {backgroundOpacity}%"
 msgid "Open"
 msgstr "Open"
 
+#: src/app/settings/browsing.tsx
+msgid "Open cards"
+msgstr "Open cards"
+
 #: src/app/downloads/page.tsx
 #: src/app/settings/apps.tsx
 #: src/app/settings/player.tsx
@@ -3927,6 +3972,10 @@ msgstr "Plays <0>{title}</0> for everyone who joins."
 #: src/app/settings/playback.tsx
 msgid "Plays a little faster or slower to catch up with the party. Off, the video jumps instead."
 msgstr "Plays a little faster or slower to catch up with the party. Off, the video jumps instead."
+
+#: src/app/settings/browsing.tsx
+msgid "Plays a trailer in the opened card of Discover's grid. Off, those cards open with their picture and details only; the rows on Home still play theirs."
+msgstr "Plays a trailer in the opened card of Discover's grid. Off, those cards open with their picture and details only; the rows on Home still play theirs."
 
 #: src/app/settings/player.tsx
 msgid "Plays Dolby Vision where the screen shows it. Turn it off to play the HDR10 picture most of these videos also carry, if Dolby Vision looks dim or flickers. Videos with no HDR10 picture still play in Dolby Vision."
@@ -4634,6 +4683,10 @@ msgstr "Sends this device's torrent and usenet traffic through a VPN. While the 
 #: src/app/settings/streaming.tsx
 msgid "Sent when this device downloads a release's NZB. Some indexers only answer download programs they know."
 msgstr "Sent when this device downloads a release's NZB. Some indexers only answer download programs they know."
+
+#: src/components/media/open-card.tsx
+msgid "Series"
+msgstr "Series"
 
 #: src/app/settings/subtitles.tsx
 msgid "Serif"
@@ -5554,6 +5607,10 @@ msgstr "The player's subtitle menu lists subtitles in your languages, ones witho
 msgid "The playlist goes; the titles in it stay."
 msgstr "The playlist goes; the titles in it stay."
 
+#: src/app/settings/browsing.tsx
+msgid "The poster focus rests on opens out to its landscape picture, with its details under it and its trailer after a moment, in the rows and the grid of Discover. In place of the card preview."
+msgstr "The poster focus rests on opens out to its landscape picture, with its details under it and its trailer after a moment, in the rows and the grid of Discover. In place of the card preview."
+
 #: src/lib/party/party.ts
 msgid "The relay could not read that."
 msgstr "The relay could not read that."
@@ -5597,6 +5654,14 @@ msgstr "The title, the episode and the time left."
 #: src/lib/streams/index.ts
 msgid "The torrent has no such file"
 msgstr "The torrent has no such file"
+
+#: src/lib/playback/dash.ts
+msgid "The trailer didn't load (error {code})"
+msgstr "The trailer didn't load (error {code})"
+
+#: src/lib/playback/dash.ts
+msgid "The trailer stopped (error {code})"
+msgstr "The trailer stopped (error {code})"
 
 #: src/lib/hosts/tizen/player.ts
 msgid "the TV cannot play this format"
@@ -5799,6 +5864,10 @@ msgstr "This trailer didn't play: {failure}"
 msgid "This trailer is gone."
 msgstr "This trailer is gone."
 
+#: src/features/versions/version-list.tsx
+msgid "This TV can't play {unsupported}"
+msgstr "This TV can't play {unsupported}"
+
 #: src/app/player/page.tsx
 msgid "This version didn't start."
 msgstr "This version didn't start."
@@ -5856,10 +5925,18 @@ msgstr "Title pages"
 msgid "Titles, synopses and version names stay in the language the server sends."
 msgstr "Titles, synopses and version names stay in the language the server sends."
 
+#: src/lib/format.ts
+msgid "today"
+msgstr "today"
+
 #: src/app/calendar/page.tsx
 #: src/app/live-tv/page.tsx
 msgid "Today"
 msgstr "Today"
+
+#: src/lib/format.ts
+msgid "tomorrow"
+msgstr "tomorrow"
 
 #: src/app/live-tv/page.tsx
 msgid "Tomorrow"
@@ -5911,6 +5988,10 @@ msgstr "Trailer"
 #: src/app/settings/browsing.tsx
 msgid "Trailers"
 msgstr "Trailers"
+
+#: src/app/settings/browsing.tsx
+msgid "Trailers on Discover"
+msgstr "Trailers on Discover"
 
 #: src/app/settings/subtitles.tsx
 msgid "Tried in order for the subtitles the setting below shows."
@@ -6485,6 +6566,7 @@ msgstr "While syncing subtitles by ear."
 msgid "While you're in it"
 msgstr "While you're in it"
 
+#: src/app/settings/theme.tsx
 #: src/lib/i18n.ts
 msgid "White"
 msgstr "White"
@@ -6540,6 +6622,10 @@ msgstr "Year"
 #: src/lib/i18n.ts
 msgid "Yellow"
 msgstr "Yellow"
+
+#: src/lib/format.ts
+msgid "yesterday"
+msgstr "yesterday"
 
 #: src/app/live-tv/page.tsx
 msgid "Yesterday"
