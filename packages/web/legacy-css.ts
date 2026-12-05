@@ -16,7 +16,11 @@ export function legacyCss(): Plugin {
     postcssPlugin: 'aiostreams-legacy-css',
     OnceExit(root) {
       root.walkRules((rule) => {
-        if (rule.selector.includes(':is(')) {
+        // The engine drops a `:has()` rule whatever its `:is()` becomes.
+        if (
+          rule.selector.includes(':is(') &&
+          !rule.selector.includes(':has(')
+        ) {
           rule.selectors = [...new Set(rule.selectors.flatMap(expandIs))];
         }
         if (rule.selector.includes(':not(')) {
