@@ -31,7 +31,9 @@ The fork watches upstream by itself. `.github/workflows/upstream-watch.yml` runs
 Viren070's latest `smart-tv-v*` release with the version in `packages/smart-tv/package.json`; a newer one starts
 `upstream-sync.yml`, which merges that tag onto the branch **`aio-upstream`**, runs `verify-before-tv.sh` in CI
 (Chromium 69 snapshot 576753, unsigned package), and opens or updates **one pull request** from `aio-upstream` to
-`tizen-5.5` with the `.wgt` as an artifact (a draft when the checks fail). Before merging by hand, look:
+`tizen-5.5` with the `.wgt` as an artifact (a draft when the checks fail). It runs in two jobs: `merge` runs upstream's code read-only with no token and hands the branch over as a git
+bundle; `publish`, on a fresh runner, checks the bundle (built on `tizen-5.5`, holds the tag, no workflow changed) and
+only then pushes and opens the PR. A tag already on `aio-upstream` but not in `tizen-5.5` is checked again on a rerun. Before merging by hand, look:
 
 ```sh
 gh pr list -R kondors1995/AIOStreams --head aio-upstream

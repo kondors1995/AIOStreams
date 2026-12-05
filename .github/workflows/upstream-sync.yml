@@ -5,9 +5,16 @@ name: Upstream Sync
 # to tizen-5.5, carrying the unsigned .wgt to try on the TV. It never touches tizen-5.5 and never makes a release:
 # merging the PR and tagging are done by hand after the TV test and profile (notes/profiling.md).
 #
+# Two jobs, so upstream's code never runs where a token can write:
+# - merge (read-only, no credentials): merges, settles what it can, runs the checks, and hands over the branch as a
+#   git bundle with the package and the log.
+# - publish (a fresh runner that runs nothing from the merge): checks the bundle builds on tizen-5.5, holds the tag and
+#   changes no workflow, then pushes aio-upstream and opens or updates the PR.
+#
 # aio-upstream is made from tizen-5.5 the first time. Each run then brings tizen-5.5 into it (so the PR stays
 # mergeable) and merges the new tag on top, so a second upstream release before the first is merged lands on the same
-# PR. To start over, close the PR and delete the branch: git push sov --delete aio-upstream.
+# PR. A tag already on aio-upstream but not yet in tizen-5.5 is checked again and the PR updated, so a failed check
+# can be retried. To start over, close the PR and delete the branch: git push sov --delete aio-upstream.
 #
 # Started by upstream-watch.yml, or by hand:  gh workflow run upstream-sync.yml -f tag=smart-tv-v0.8.0
 #
@@ -52,34 +59,39 @@ on:
         type: string
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: upstream-sync
   cancel-in-progress: false
 
 env:
+  TAG: ${{ inputs.tag }}
+  UPSTREAM: ${{ inputs.upstream }}
+  BASE: ${{ inputs.base }}
+  BRANCH: ${{ inputs.branch }}
   # Snapshot 576753 is Chromium 69.0.3497.0, the engine of a 2020 Samsung TV (Tizen 5.5).
   CHROMIUM_REVISION: '576753'
 
 jobs:
-  sync:
+  merge:
+    # Runs upstream's code: no write permission and no credentials here.
+    permissions:
+      contents: read
     # Pinned: the Chromium libraries below are Ubuntu 24.04's (t64) package names.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      TAG: ${{ inputs.tag }}
-      UPSTREAM: ${{ inputs.upstream }}
-      BASE: ${{ inputs.base }}
-      BRANCH: ${{ inputs.branch }}
+    outputs:
+      todo: ${{ steps.merge.outputs.todo }}
+      target: ${{ steps.merge.outputs.target }}
+      count: ${{ steps.merge.outputs.count }}
+      status: ${{ steps.verify.outputs.status }}
+      artifact-url: ${{ steps.artifact.outputs.artifact-url }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base }}
           fetch-depth: 0
-          # The steps below run upstream's code, so the token reaches only the last one.
-          # shortcut: that step shares this job's runner, a separate job would isolate it fully.
           persist-credentials: false
 
       - uses: pnpm/action-setup@v6
@@ -99,6 +111,14 @@ jobs:
           target=$(git rev-parse "refs/tags/upstream/$TAG^{commit}")
           echo "target=$target" >>"$GITHUB_OUTPUT"
 
+          if git merge-base --is-ancestor "$target" "origin/$BASE"; then
+            echo "todo=false" >>"$GITHUB_OUTPUT"
+            echo "### $TAG (${target::8}) is already in $BASE: nothing to do" >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "todo=true" >>"$GITHUB_OUTPUT"
+          echo "count=$(git rev-list --count "origin/$BASE..$target")" >>"$GITHUB_OUTPUT"
+
           # The branch: the existing one with the base brought in, else a new one from the base.
           if git show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
             git switch -c "$BRANCH" "origin/$BRANCH"
@@ -109,11 +129,9 @@ jobs:
           fi
 
           if git merge-base --is-ancestor "$target" HEAD; then
-            echo "uptodate=true" >>"$GITHUB_OUTPUT"
-            echo "### $TAG (${target::8}) is already in $BRANCH or $BASE: nothing to merge" >>"$GITHUB_STEP_SUMMARY"
+            echo "### $TAG (${target::8}) is already on $BRANCH: checking it again" >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "count=$(git rev-list --count HEAD.."$target")" >>"$GITHUB_OUTPUT"
           git merge --no-ff --no-commit "$target"
 
           # Upstream's workflows are not this fork's: drop each one this fork didn't have (HEAD is
@@ -121,6 +139,8 @@ jobs:
           for f in $(git ls-files .github/workflows | sort -u); do
             git cat-file -e "HEAD:$f" 2>/dev/null || git rm -qf -- "$f"
           done
+          # And the fork's own keep their content: publish refuses a branch that changes them.
+          git checkout HEAD -- .github/workflows
 
           # Conflicts with a known resolution: the lockfile is regenerated below, the catalogs by the checks.
           for f in $(git diff --name-only --diff-filter=U); do
@@ -149,17 +169,16 @@ jobs:
           git add -A
           git commit -q -m "Merge upstream $TAG (${target::8}) into $BRANCH" \
             -m "Settled by the sync workflow: upstream's own workflows dropped, pnpm-lock.yaml regenerated, translation catalogs left for the checks."
-          echo "merge=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
       - name: Chromium 69 (cached)
-        if: steps.merge.outputs.uptodate != 'true'
+        if: steps.merge.outputs.todo == 'true'
         uses: actions/cache@v4
         with:
           path: ~/chromium69
           key: chromium69-${{ env.CHROMIUM_REVISION }}
 
       - name: Chromium 69 (download) and the libraries it loads
-        if: steps.merge.outputs.uptodate != 'true'
+        if: steps.merge.outputs.todo == 'true'
         run: |
           set -eu
           if [ ! -x "$HOME/chromium69/chrome-linux/chrome" ]; then
@@ -176,7 +195,7 @@ jobs:
 
       - name: Pre-TV checks
         id: verify
-        if: steps.merge.outputs.uptodate != 'true'
+        if: steps.merge.outputs.todo == 'true'
         run: |
           set +e
           # Unsigned (TIZEN_PROFILE empty): signing needs a Samsung certificate that lists the TV.
@@ -186,24 +205,34 @@ jobs:
           echo "status=$status" >>"$GITHUB_OUTPUT"
           exit 0
 
-      - name: Commit regenerated translation catalogs
-        if: steps.merge.outputs.uptodate != 'true'
+      - name: Commit regenerated translation catalogs, and bundle the branch
+        if: steps.merge.outputs.todo == 'true'
         run: |
+          set -eu
           git add -A packages/web/src/locales
           if ! git diff --cached --quiet; then
             git commit -q -m "chore(web): regenerate the translation catalogs after $TAG"
           fi
+          git bundle create sync.bundle "$BRANCH" "^origin/$BASE"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.merge.outputs.todo == 'true'
+        with:
+          name: sync-bundle
+          path: sync.bundle
+          compression-level: 0
+          retention-days: 3
 
       - name: The package, named for the sync
         id: package
-        if: steps.merge.outputs.uptodate != 'true' && steps.verify.outputs.status == '0'
+        if: steps.merge.outputs.todo == 'true' && steps.verify.outputs.status == '0'
         run: |
           version="${TAG##*-v}"
           mv packages/smart-tv/out/AIOStreams.wgt "packages/smart-tv/out/aiostreams-tizen-sync-$version.wgt"
           echo "wgt=aiostreams-tizen-sync-$version.wgt" >>"$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
-        if: steps.merge.outputs.uptodate != 'true' && steps.package.outcome == 'success'
+        if: steps.merge.outputs.todo == 'true' && steps.package.outcome == 'success'
         id: artifact
         with:
           name: ${{ steps.package.outputs.wgt }}
@@ -211,28 +240,72 @@ jobs:
           compression-level: 0
 
       - uses: actions/upload-artifact@v7
-        if: always() && steps.merge.outputs.uptodate != 'true'
+        if: always() && steps.merge.outputs.todo == 'true'
         with:
           name: verify-log
           path: verify.log
           if-no-files-found: ignore
 
+  publish:
+    needs: merge
+    if: needs.merge.outputs.todo == 'true'
+    # Runs only git and gh on what the merge job handed over: nothing from the branch is executed here.
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ needs.merge.outputs.target }}
+      COUNT: ${{ needs.merge.outputs.count }}
+      STATUS: ${{ needs.merge.outputs.status }}
+      ARTIFACT_URL: ${{ needs.merge.outputs.artifact-url }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: sync-bundle
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: verify-log
+        continue-on-error: true
+
+      - name: Check what the merge job handed over
+        run: |
+          set -eu
+          # Outputs of a job that ran upstream's code: only the shapes expected.
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::bad target"; exit 1; }
+          [[ "$COUNT" =~ ^[0-9]+$ ]] || { echo "::error::bad count"; exit 1; }
+          [[ "$STATUS" =~ ^[0-9]+$ ]] || { echo "::error::bad status"; exit 1; }
+          [[ -z "$ARTIFACT_URL" || "$ARTIFACT_URL" == "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts/"* ]] \
+            || { echo "::error::bad artifact url"; exit 1; }
+          git fetch --no-tags -q sync.bundle "refs/heads/$BRANCH:refs/sync/$BRANCH"
+          git fetch --no-tags -q "https://github.com/$UPSTREAM.git" "refs/tags/$TAG:refs/tags/upstream/$TAG"
+          [ "$(git rev-parse "refs/tags/upstream/$TAG^{commit}")" = "$TARGET" ] || { echo "::error::$TAG moved"; exit 1; }
+          git merge-base --is-ancestor "origin/$BASE" "refs/sync/$BRANCH" || { echo "::error::not built on $BASE"; exit 1; }
+          git merge-base --is-ancestor "$TARGET" "refs/sync/$BRANCH" || { echo "::error::does not hold $TAG"; exit 1; }
+          if git show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
+            git merge-base --is-ancestor "origin/$BRANCH" "refs/sync/$BRANCH" || { echo "::error::would rewrite $BRANCH"; exit 1; }
+          fi
+          # A workflow pushed on any branch runs with this repository's secrets.
+          git diff --quiet "origin/$BASE" "refs/sync/$BRANCH" -- .github/workflows \
+            || { echo "::error::the branch changes workflows:"; git diff --name-only "origin/$BASE" "refs/sync/$BRANCH" -- .github/workflows; exit 1; }
+
       - name: Push the branch and open or update the pull request
-        if: steps.merge.outputs.uptodate != 'true'
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
-          TARGET: ${{ steps.merge.outputs.target }}
-          MERGE: ${{ steps.merge.outputs.merge }}
-          COUNT: ${{ steps.merge.outputs.count }}
-          STATUS: ${{ steps.verify.outputs.status }}
-          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -eu
           version="${TAG##*-v}"
-          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
-          # Hooks could have been planted by the code the checks ran.
-          git -c core.hooksPath=/dev/null push origin "$BRANCH"
+          git -c core.hooksPath=/dev/null push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" \
+            "refs/sync/$BRANCH:refs/heads/$BRANCH"
           {
             echo "Merges upstream \`$TAG\` ([\`${TARGET::8}\`](https://github.com/$UPSTREAM/commit/$TARGET), $COUNT commits) into \`$BASE\`, on \`$BRANCH\`."
             echo
@@ -242,25 +315,25 @@ jobs:
               echo "**Pre-TV checks: FAILED** (the PR is a draft). The log is the \`verify-log\` artifact of [the run]($RUN_URL); the end of it:"
               echo
               echo '```'
-              tail -n 30 verify.log
+              [ -f verify.log ] && tail -n 30 verify.log | sed 's/```/` ` `/g'
               echo '```'
             fi
             echo
             echo "## Before it is merged"
             echo
-            if [ -n "${ARTIFACT_URL:-}" ]; then
+            if [ -n "$ARTIFACT_URL" ]; then
               echo "- [ ] Install the unsigned package from [the run's artifact]($ARTIFACT_URL) on the TV (re-sign it first: \`notes/pr-1546.md\`), or build it locally from this branch."
             else
               echo "- [ ] Build the package from this branch (\`verify-before-tv.sh\`); the run produced none."
             fi
             echo "- [ ] Run the profile in \`notes/profiling.md\` and compare it with the baseline; look at Home, Discover, an item page and a trailer."
-            echo "- [ ] Smoke-test: Play, Trailers, Skip, Settings > Interface."
+            echo "- [ ] Smoke-test: Play, failover, Trailers, Skip, Settings > Browsing."
             echo "- [ ] Merge, then tag: \`git tag -a tizen-v$version-1 -m \"...\" && git push sov tizen-v$version-1\` (write \`packages/smart-tv/release-notes/tizen-v$version-1.md\` first)."
             echo
             echo "## What came in with $TAG"
             echo
             echo '```'
-            git diff --stat "$MERGE^1" "$MERGE" -- packages/web packages/ui packages/smart-tv packages/core/src/jellyfin | tail -25
+            git diff --stat "origin/$BASE" "refs/sync/$BRANCH" -- packages/web packages/ui packages/smart-tv packages/core/src/jellyfin | tail -25
             echo '```'
           } >pr.md
           title="Sync upstream smart-tv $version"
