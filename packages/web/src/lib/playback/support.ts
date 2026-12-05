@@ -80,7 +80,9 @@ function judge(source: SourceInfo): string | null {
   // Every kind: those with an HDR10 layer failed on a Samsung TV too.
   const dolbyVision = range
     ? /^DOVI/i.test(range)
-    : !!tags?.visualTags.some((t) => DV_TAGS.includes(t));
+    : ([] as string[])
+        .concat(tags?.visualTags ?? [])
+        .some((t) => DV_TAGS.includes(t));
   if (dolbyVision && !decodes('video', DOLBY_VISION)) return 'Dolby Vision';
   const videoCodec = VIDEO[video?.Codec?.toLowerCase() ?? ''];
   if (videoCodec && !decodes('video', videoCodec))
@@ -91,7 +93,9 @@ function judge(source: SourceInfo): string | null {
   const audio = (
     probed.length
       ? probed
-      : (tags?.audioTags ?? []).map((t) => AUDIO_TAGS[t] ?? '')
+      : ([] as string[])
+          .concat(tags?.audioTags ?? [])
+          .map((t) => AUDIO_TAGS[t] ?? '')
   ).filter((c) => AUDIO[c]);
   // Unplayable only when no track it knows of plays.
   if (audio.length && audio.every((c) => !decodes('audio', AUDIO[c][0])))
