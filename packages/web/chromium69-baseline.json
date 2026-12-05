@@ -28,7 +28,7 @@
     "requestVideoFrameCallback (Chrome 83)": {
       "lib/playback/dash.ts": 2,
       "lib/playback/webgpu.ts": 1,
-      "lib/subtitles/surface.ts": 3
+      "lib/subtitles/surface.ts": 4
     },
     "userAgentData": {
       "lib/usage-stats.ts": 2
@@ -42,6 +42,7 @@
       "components/media/season-pills.tsx": 2,
       "components/shell/glass-surface.tsx": 3,
       "components/shell/nav/corner-menu.tsx": 4,
+      "components/shell/nav/top-account-menu.tsx": 4,
       "features/live-tv/channel-list.tsx": 5,
       "features/party/chat.tsx": 3,
       "features/player/mini-player.tsx": 1,

@@ -37,6 +37,14 @@ test('expands :is() with combinators after a descendant combinator', () => {
   assert.throws(() => expandIs('.x:is(.b .c)'));
 });
 
+test('leaves :is() inside a :has() rule, which the engine drops anyway', async () => {
+  const rule = 'html:not(:has(:is(.a, .b)[open])) .c{color:red}';
+  const { css } = await postcss([legacyCss()]).process(rule, {
+    from: undefined,
+  });
+  assert.ok(css.includes(':is(.a, .b)'));
+});
+
 test('chains a :not() list', () => {
   assert.equal(chainNots('.a:not(.b, :hover)'), '.a:not(.b):not(:hover)');
   assert.equal(
