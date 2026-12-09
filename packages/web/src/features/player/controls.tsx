@@ -173,7 +173,9 @@ export function PlayerControls({
     listing ||
     channels ||
     scrub?.resume !== undefined;
+  const [pauseScreenOn] = useSetting(settings.controls.pauseScreen);
   const pauseScreenFits =
+    pauseScreenOn &&
     ready &&
     !player.external &&
     !locked &&
@@ -201,9 +203,12 @@ export function PlayerControls({
     if (!ready) return;
     if (wasPaused.current && !state.paused) soon(BRIEF_IDLE_MS);
     // The pause screen waits from the pause, which can leave the controls as they were.
-    if (wasPaused.current === false && state.paused) rest.stir();
+    if (wasPaused.current === false && state.paused) {
+      rest.stir();
+      if (!pauseScreenOn) wake();
+    }
     wasPaused.current = state.paused;
-  }, [ready, state.paused, soon, rest]);
+  }, [ready, state.paused, soon, rest, wake, pauseScreenOn]);
 
   const [flash, showFlash] = useToggleFlash();
   const [seekFlash, showSeekFlash] = useSeekFlash();

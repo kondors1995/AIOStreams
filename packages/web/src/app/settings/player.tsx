@@ -360,6 +360,7 @@ function ControlsCard() {
   const [holdRate, setHoldRate] = useSetting(settings.controls.holdRate);
   const [thumbnails, setThumbnails] = useSetting(settings.controls.thumbnails);
   const [clock, setClock] = useSetting(settings.controls.clock);
+  const [pauseScreen, setPauseScreen] = useSetting(settings.controls.pauseScreen);
   return (
     <SettingsCard name="controls" title={t`Controls`} holds="device">
       <Select
@@ -401,6 +402,13 @@ function ControlsCard() {
         help={t`Shows the time of day at the top of the player with the controls.`}
         value={clock}
         onValueChange={setClock}
+      />
+      <Switch
+        side="right"
+        label={t`Pause screen`}
+        help={t`Off, the controls stay on screen while paused. On, they fade out after a moment and a screen with the title shows instead.`}
+        value={pauseScreen}
+        onValueChange={setPauseScreen}
       />
       <Switch
         side="right"

@@ -3315,6 +3315,10 @@ msgstr ""
 msgid "Off, a trailer still plays with sound once you open it whole."
 msgstr ""
 
+#: src/app/settings/player.tsx
+msgid "Off, the controls stay on screen while paused. On, they fade out after a moment and a screen with the title shows instead."
+msgstr ""
+
 #: src/features/party/in-party.tsx
 msgid "Off, the video jumps instead."
 msgstr ""
@@ -3643,6 +3647,10 @@ msgstr ""
 
 #: src/app/downloads/page.tsx
 msgid "Pause all"
+msgstr ""
+
+#: src/app/settings/player.tsx
+msgid "Pause screen"
 msgstr ""
 
 #: src/app/history/_components/sessions.tsx

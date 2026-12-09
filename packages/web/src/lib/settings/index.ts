@@ -696,6 +696,8 @@ export const settings = {
     thumbnails: device<boolean>('aiostreams-web-controls-thumbnails', true),
     timeLeft: device<boolean>('aiostreams-web-controls-time-left', false),
     clock: device<boolean>('aiostreams-web-controls-clock', true),
+    // On a TV the controls stay up while paused; elsewhere a pause screen replaces them once idle.
+    pauseScreen: device<boolean>('aiostreams-web-controls-pause-screen', () => !onTv()),
   },
   player: {
     /** `app`, a player's id, or `custom` for `link`. */
