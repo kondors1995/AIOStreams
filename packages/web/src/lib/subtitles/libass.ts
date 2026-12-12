@@ -49,6 +49,36 @@ function moduleWorkers(): boolean {
   return modules;
 }
 
+/**
+ * JASSUB comes with a `requestVideoFrameCallback` polyfill it only needs when
+ * given a video. It goes again, so the app's own stand-ins stay in charge.
+ */
+async function importJassub() {
+  const video = HTMLVideoElement.prototype;
+  const own = 'requestVideoFrameCallback' in video;
+  const jassub = await import('@aiostreams/jassub');
+  if (!own) {
+    Reflect.deleteProperty(video, 'requestVideoFrameCallback');
+    Reflect.deleteProperty(video, 'cancelVideoFrameCallback');
+  }
+  return jassub;
+}
+
+/** See `libass-legacy/build.sh`. */
+const legacyBuild = () => ({
+  // One core draws them: under half the pixels of 1080p, scaled up by the canvas.
+  // shortcut: a fixed 720, to be measured on the TV against heavy typesetting.
+  maxRenderHeight: 720,
+  wasmUrl: new URL(
+    '../../../libass-legacy/jassub-worker-legacy.wasm',
+    import.meta.url
+  ).href,
+  wasmWorkerUrl: new URL(
+    '../../../libass-legacy/jassub-worker-legacy.js',
+    import.meta.url
+  ).href,
+});
+
 export function assLayer(
   surface: PictureSurface,
   source: AssSource,
@@ -85,13 +115,7 @@ export function assLayer(
     if (!same) draw();
   };
 
-  // Its worker is a module, which a 2020 Samsung TV (Chromium 69) can't start:
-  // failing at once leaves the subtitle to the plain-text fallback.
-  void (
-    moduleWorkers()
-      ? import('@aiostreams/jassub')
-      : Promise.reject(new Error('no module workers'))
-  )
+  void importJassub()
     .then(async ({ default: JASSUB }) => {
       if (destroyed) return;
       created = new JASSUB({
@@ -100,6 +124,8 @@ export function assLayer(
           ? { subUrl: source.url }
           : { subContent: source.header }),
         queryFonts: false,
+        // A 2020 Samsung TV (Chromium 69): no module workers, no newer WebAssembly.
+        ...(!moduleWorkers() && legacyBuild()),
       });
       created.timeOffset = -delayMs / 1000;
       await created.ready;
