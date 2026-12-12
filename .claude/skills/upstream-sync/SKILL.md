@@ -90,6 +90,9 @@ Resolve each conflict by keeping upstream's change and our TV addition. Known on
 Anything else: keep both intents and say so in the merge commit. When upstream moves a file we changed, look for its
 new home with `git log --follow` rather than dropping our change.
 
+An `@aiostreams/jassub` bump also needs `packages/web/libass-legacy/build.sh` rerun at the new release's commit (the
+TV's own libass) and `patches/@aiostreams__jassub@*.patch` redone for the new version.
+
 ## 3. Checks before the TV (all must pass)
 
 ```sh

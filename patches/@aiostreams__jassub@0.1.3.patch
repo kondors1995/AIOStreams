@@ -1,0 +1,110 @@
+diff --git a/dist/jassub.js b/dist/jassub.js
+index 640512ec51253ceb833b689385e499ee123ad975..af665b2ea4f9e9348e01cb908708958f9048ca39 100644
+--- a/dist/jassub.js
++++ b/dist/jassub.js
+@@ -44,7 +44,10 @@ export default class JASSUB {
+             this._canvas.style.pointerEvents = 'none';
+             this._video.insertAdjacentElement('afterend', this._canvas);
+         }
+-        const ctrl = this._canvas.transferControlToOffscreen();
++        // A 2020 Samsung TV never shows what a worker draws into a transferred canvas, so on its build the
++        // worker draws off screen and sends each picture back to be shown here.
++        const classic = /jassub-worker-legacy/.test(opts.wasmWorkerUrl);
++        const ctrl = classic ? new OffscreenCanvas(this._canvas.width, this._canvas.height) : this._canvas.transferControlToOffscreen();
+         this.debug = opts.debug ? new Debug() : null;
+         this.prescaleFactor = opts.prescaleFactor ?? 1.0;
+         // for <1 this is a floor, for >1 this is a ceiling, for =1 it does nothing
+@@ -55,6 +58,13 @@ export default class JASSUB {
+         this._worker = opts.workerUrl
+             ? new Worker(opts.workerUrl, { name: 'jassub-worker', type: 'module' })
+             : new Worker(new URL('./worker/worker.js', import.meta.url), { name: 'jassub-worker', type: 'module' });
++        if (classic) {
++            const shown = this._canvas.getContext('bitmaprenderer');
++            this._worker.addEventListener('message', e => {
++                if (e.data?.jassubFrame)
++                    shown.transferFromImageBitmap(e.data.jassubFrame);
++            });
++        }
+         const Renderer = wrap(this._worker);
+         const modern = opts.modernWasmUrl ?? new URL('./wasm/jassub-worker-modern.wasm', import.meta.url).href;
+         const normal = opts.wasmUrl ?? new URL('./wasm/jassub-worker.wasm', import.meta.url).href;
+diff --git a/dist/worker/worker.js b/dist/worker/worker.js
+index a3fd77602ffb0cf289a51f3e9813923633b4d930..7992c1ee42ca0176da0a38a539ca676a3dbe5780 100644
+--- a/dist/worker/worker.js
++++ b/dist/worker/worker.js
+@@ -16,6 +16,17 @@ import { WebGL2Renderer } from "./renderers/webgl2-renderer.js";
+ // import { WebGPURenderer } from './renderers/webgpu-renderer.ts'
+ import { fetchok, fetchtext, THREAD_COUNT, WEIGHT_MAP } from "./util.js";
+ const constructor = Symbol.for('constructor');
++function readFile(url) {
++    return new Promise((resolve, reject) => {
++        const xhr = new XMLHttpRequest();
++        xhr.open('GET', url);
++        xhr.responseType = 'arraybuffer';
++        // A file: read reports status 0.
++        xhr.onload = () => resolve(new Response(xhr.response, { headers: { 'Content-Type': 'application/wasm' } }));
++        xhr.onerror = () => reject(new Error(`JASSUB: failed to read ${url}`));
++        xhr.send();
++    });
++}
+ function readImages(view) {
+     const images = [];
+     for (let i = 0; i < view.length; i += 8) {
+@@ -64,7 +75,11 @@ export class ASSRenderer {
+         this._defaultFont = data.defaultFont.trim().toLowerCase();
+         // hack, we want custom WASM URLs
+         const _fetch = globalThis.fetch;
+-        globalThis.fetch = _ => _fetch(data.wasmUrl);
++        // Chromium 69's build is a classic script, and its fetch() reads no file: URL (the TV package).
++        const classic = /jassub-worker-legacy/.test(data.wasmWorkerUrl);
++        const read = !classic ? _fetch : url => /^file:/.test(url) ? readFile(url) : _fetch(url);
++        globalThis.fetch = _ => read(data.wasmUrl);
++        this._frames = classic ? ctrl : null;
+         // the WebGPU device request is async, so it runs while the WASM loads
+         // const webgpu = WebGPURenderer.isSupported(ctrl)
+         // WebGL2 is barely faster than WebGL1 in most cases,
+@@ -76,7 +91,13 @@ export class ASSRenderer {
+                 this._draw(this._lastDrawTime, true);
+         });
+         this._loadedInitialFonts = !data.fonts.length;
+-        const { default: WASM } = await import(__rewriteRelativeImportExtension(/* @vite-ignore */ /* webpackIgnore: true */ data.wasmWorkerUrl));
++        let WASM;
++        if (classic) {
++            importScripts(data.wasmWorkerUrl);
++            WASM = self.JASSUBLegacy;
++        }
++        else
++            ({ default: WASM } = await import(__rewriteRelativeImportExtension(/* @vite-ignore */ /* webpackIgnore: true */ data.wasmWorkerUrl)));
+         // Emscripten pre-spawns pthread workers from this pool size.
+         // A pool size of 0 pre-spawns no workers.
+         // libass reads 0 as auto, but emscripten does not.
+@@ -84,7 +105,7 @@ export class ASSRenderer {
+         // eslint-disable-next-line @typescript-eslint/unbound-method
+         const { _malloc, JASSUB } = await WASM({ __url: data.wasmUrl, __workerUrl: data.wasmWorkerUrl, __poolSize: THREAD_COUNT > 1 ? THREAD_COUNT : 0, __out: (log) => this._log(log) });
+         // lfa-ponyfill uses the global fetch.
+-        globalThis.fetch = _fetch;
++        globalThis.fetch = read;
+         this._malloc = _malloc;
+         this._wasm = new JASSUB(data.width, data.height, this._defaultFont);
+         this._wasm.setThreads(THREAD_COUNT);
+@@ -311,6 +332,10 @@ export class ASSRenderer {
+             if (!view)
+                 return;
+             this._gpurender.render(readImages(view), self.HEAPU8RAW);
++            if (this._frames) {
++                const jassubFrame = this._frames.transferToImageBitmap();
++                self.postMessage({ jassubFrame }, [jassubFrame]);
++            }
+         }
+         catch (e) {
+             throw renderError(e);
+@@ -336,7 +361,8 @@ export class ASSRenderer {
+         this._checkColorSpace();
+     }
+ }
+-if (self.name === 'jassub-worker') {
++// Chromium 69's workers have no name; libass's threads there load its glue, never this file.
++if (self.name === 'jassub-worker' || self.name === undefined) {
+     expose(ASSRenderer);
+ }
+ //# sourceMappingURL=worker.js.map

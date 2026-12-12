@@ -28,6 +28,7 @@
     "requestVideoFrameCallback (Chrome 83)": {
       "lib/playback/dash.ts": 2,
       "lib/playback/webgpu.ts": 1,
+      "lib/subtitles/libass.ts": 3,
       "lib/subtitles/surface.ts": 4
     },
     "userAgentData": {

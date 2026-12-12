@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@aiostreams/jassub@0.1.3': 6c68d01c1035d70333efeaa6e5c0241ca899a3f36f00b47e014376a073882987
   '@radix-ui/react-select@2.4.1': d5877dfee3b4986948b7211090292e1dd527de7c82a67db13ee2e5d39700d1e7
   stremthru: 5d59636029f2455cfc103c8b8206ce24ff67c7f7f77e6fb8ea3f65dca52105dd
 
@@ -589,7 +590,7 @@ importers:
         version: link:../core
       '@aiostreams/jassub':
         specifier: ^0.1.3
-        version: 0.1.3
+        version: 0.1.3(patch_hash=6c68d01c1035d70333efeaa6e5c0241ca899a3f36f00b47e014376a073882987)
       '@aiostreams/ui':
         specifier: workspace:*
         version: link:../ui
@@ -8112,7 +8113,7 @@ snapshots:
 
   '@aiostreams/fsmux@0.3.1': {}
 
-  '@aiostreams/jassub@0.1.3':
+  '@aiostreams/jassub@0.1.3(patch_hash=6c68d01c1035d70333efeaa6e5c0241ca899a3f36f00b47e014376a073882987)':
     dependencies:
       abslink: 1.3.1
       lfa-ponyfill: 1.1.1
