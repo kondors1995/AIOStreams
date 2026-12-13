@@ -39,7 +39,7 @@
       "app/item/_components/seasons.tsx": 2,
       "app/live-tv/_components/guide.tsx": 7,
       "components/media/overview.tsx": 2,
-      "components/media/season-pills.tsx": 2,
+      "components/pill-row.tsx": 2,
       "components/shell/glass-surface.tsx": 3,
       "components/shell/nav/corner-menu.tsx": 4,
       "components/shell/nav/top-account-menu.tsx": 4,
