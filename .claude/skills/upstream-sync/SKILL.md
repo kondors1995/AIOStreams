@@ -74,15 +74,15 @@ Resolve each conflict by keeping upstream's change and our TV addition. Known on
 | --- | --- |
 | `.github/workflows/*` (modify/delete, or new) | `git ls-files .github/workflows \| grep -vE 'tizen-release\|upstream-(watch\|sync)' \| xargs -r git rm -qf` |
 | `pnpm-lock.yaml` | take main's (`git checkout --theirs`), then `pnpm install --lockfile-only`, then `pnpm install --frozen-lockfile` |
-| `packages/web/package.json` | keep both sides: ours are `core-js`, `shaka-player`, the `test` script |
+| `packages/web/package.json` | keep both sides: ours are `core-js`, the `test` script |
 | `packages/web/src/locales/*` | don't edit by hand: take main's, run `pnpm -F @aiostreams/web i18n:extract`; keep en-GB.po, messages.pot, ar-XB.po, en-XA.po; `git checkout main -- de.po pl.po` (Weblate's) |
 | `packages/web/rsbuild.config.ts` | keep upstream's `tools` (Lingui); the standalone block spreads `...tools`, adds `swc.env.exclude` for `es.json.parse` and the `legacyCss()` postcss step |
 | `packages/web/src/lib/input/focus.ts` | upstream's change plus our `focusVisible()` (`matches(':focus-visible')` throws on Chromium 69) and the `data-pointer-focus` check |
 | `packages/web/src/styles.css` | upstream's change plus our `.no-focus-visible` ring rules (box-shadow, pointer focus and `#root`/`body` excluded) |
 | `packages/web/src/lib/format.ts` | formatters made per locale (`perLocale`); the `RelativeTimeFormat` fallback in `untilLabel` |
 | `packages/ui/src/combobox`, `modal` | keep our `:focus-visible` fallback and the no-`:has()`-from-script change |
-| `packages/web/src/components/open-card.tsx`, `grid-open-card.tsx`, `media-row.tsx`, `mixed-grid.tsx`, `pages/home.tsx`, `discover.tsx`, `settings/interface.tsx`, `lib/settings.ts` | the open cards (Thomas's `bc94d188`, reworked): own switches `openCards` and `discoverTrailers` (not a Hero mode), cards as tall as the poster, `layered()` keeps the frame's own layer (without it a trailer plays sound and no picture), `whenOnScreen()` for per-card layout reads, `lib/playback/bars.ts` crops a trailer's black bars. Keep upstream's props (`itemType`, `favourite`, `data-nav-resume`) beside them |
-| `packages/web/src/pages/player.tsx`, `lib/playback/*` | failover (`useFailover`, `versions` prop), `unsupportedOnTv` ordering, trailers (`dash.ts`, `resolveYouTube(id, {dash})`) |
+| Trailer code (`features/trailers`, `card-preview.tsx`, `lib/playback/trailers.ts`, AVPlay's trailer handling in `hosts/tizen/player.ts`) | upstream's, unchanged (since 2026-12-13 the fork carries no trailer or open-card code of its own) |
+| `packages/web/src/pages/player.tsx`, `lib/playback/*` | failover (`useFailover`, `versions` prop), `unsupportedOnTv` ordering |
 | `packages/web/src/components/version-picker.tsx` | the "This TV can't play …" badge (`unsupported`) |
 | `packages/smart-tv/boot.js`, `README.md`, `scripts/build.mjs` | keep ours: classes, `Intl.*` stand-ins, release notes |
 | `packages/core/src/jellyfin/media.ts` | our `codecTag()` (Atmos names no codec) and its test |
@@ -108,7 +108,6 @@ checks that came out of the 2026-10-24 profiling:
 | `chromium69.test.ts` "no new use of an API Chromium 69 lacks" | `Intl.Locale`, `randomUUID`, `getAnimations`, `:has()` in a selector string, `requestVideoFrameCallback`, … in `packages/web/src` | guard it, stand it in (`boot.js`), or avoid it; then `UPDATE_BASELINE=1 node --test chromium69.test.ts` in `packages/web` |
 | `chromium69.test.ts` "no new layout reads while React mounts" | `getBoundingClientRect`/`onScreen()`/`offsetWidth`… inside a layout effect or ref callback: a forced layout per card (Discover cost 1.1 s) | batch with `whenOnScreen()` (`lib/use-in-view.ts`) or read once outside the mount path; then record |
 | `chromium69.test.ts` "every `Intl.RelativeTimeFormat` use is behind its fallback" | the Activity page crash on the TV | add the `!Intl.RelativeTimeFormat` fallback above the use |
-| `bars.test.ts` | the trailer black-bar detection (`barsIn`) | fix `lib/playback/bars.ts` |
 | `legacy-css.test.ts` | the CSS fallbacks (`legacy-css.ts`) | fix the fallback |
 | `check-tizen-package.mjs` | any script in the package that Chromium 69 can't parse; the app not starting (exception, console error, nothing drawn); `boot.js` not setting its classes | the message names the file or error |
 | `audit-css.py` | a kind of CSS Chromium 69 can't parse that is new (exit 1); growth of a known kind is printed | probe it, add a fallback, or accept and add to `BASELINE` |
@@ -154,7 +153,7 @@ CSS feature → a fallback in `packages/web/legacy-css.ts` with a case in `legac
 Install the `.wgt` that step 3 built (`packages/smart-tv/out/AIOStreams.wgt`, steps in `notes/aiostreams-tv.md`) and run the profile in `notes/profiling.md` (read it: the scripts, the
 baseline table, the rules, and what counts as a regression):
 
-1. `ui-sweep.mjs` with open cards and Discover trailers ON (leave them ON afterwards), against the baseline table.
+1. `ui-sweep.mjs` with card previews and trailers ON, against the baseline table.
 2. A **cold** `profile-card.mjs 3 9` straight after a fresh launch, then a warm one (`6 8`): trailer playing by ~6 s cold,
    ~3.5 s warm; no new frames over 100 ms.
 3. If a page or the trailer start regressed, or `getBoundingClientRect` or another single function leads the JS

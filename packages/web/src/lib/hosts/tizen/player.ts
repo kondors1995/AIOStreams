@@ -29,7 +29,6 @@ import {
 } from '@/lib/playback/engine';
 import type { MediaStream, SourceInfo } from '@/lib/jellyfin/types';
 import type { AvPlay } from '.';
-import { cappedBandwidth, trailerAdaptiveInfo } from './trailer-cap';
 
 interface AvTrack {
   index: number;
@@ -90,16 +89,6 @@ function tracksOf(
       ),
     };
   });
-}
-
-/** The bitrate a trailer's 1080p variants top out at, or null to leave it uncapped. */
-async function trailerCap(url: string): Promise<number | null> {
-  const late = new Promise<null>((done) => setTimeout(() => done(null), 1500));
-  const read = fetch(url)
-    .then((r) => (r.ok ? r.text() : ''))
-    .then((master) => cappedBandwidth(master))
-    .catch(() => null);
-  return Promise.race([read, late]);
 }
 
 function errorMessage(error: unknown): string {
@@ -487,23 +476,16 @@ export const avPlayEngine: EngineFactory = (emit) => {
         av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
         if (next.source.IsInfiniteStream)
           av.setStreamingProperty('USER_AGENT', liveUserAgent(next.headers));
-        const prepare = () =>
-          av.prepareAsync(onPrepared, (error) =>
-            emit({ type: 'failed', error: errorMessage(error) })
-          );
-        // AVPlay starts a trailer's playlist on its smallest size and stays
-        // there, so it starts on its highest, held at 1080p.
+        // AVPlay starts a trailer's playlist on its smallest size and stays there.
         if (/^https:\/\/[^/]+\.googlevideo\.com\//.test(next.url))
-          void trailerCap(next.url).then((cap) => {
-            if (file !== next || openedBy !== self) return;
-            try {
-              av.setStreamingProperty('ADAPTIVE_INFO', trailerAdaptiveInfo(cap));
-              prepare();
-            } catch (error) {
-              emit({ type: 'failed', error: errorMessage(error) });
-            }
-          });
-        else prepare();
+          av.setStreamingProperty(
+            'ADAPTIVE_INFO',
+            // eslint-disable-next-line lingui/no-unlocalized-strings -- AVPlay's syntax
+            'STARTBITRATE=HIGHEST|SKIPBITRATE=LOWEST'
+          );
+        av.prepareAsync(onPrepared, (error) =>
+          emit({ type: 'failed', error: errorMessage(error) })
+        );
       } catch (error) {
         emit({ type: 'failed', error: errorMessage(error) });
       }
