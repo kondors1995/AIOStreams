@@ -32,6 +32,18 @@ msgstr "{cleared, plural, one {Removed # title from the history} other {Removed 
 msgid "{connected} connected, {sending} sending, {known} known"
 msgstr "{connected} connected, {sending} sending, {known} known"
 
+#: src/lib/format.ts
+msgid "{count, plural, one {# day ago} other {# days ago}}"
+msgstr "{count, plural, one {# day ago} other {# days ago}}"
+
+#: src/lib/format.ts
+msgid "{count, plural, one {# hour ago} other {# hours ago}}"
+msgstr "{count, plural, one {# hour ago} other {# hours ago}}"
+
+#: src/lib/format.ts
+msgid "{count, plural, one {# minute ago} other {# minutes ago}}"
+msgstr "{count, plural, one {# minute ago} other {# minutes ago}}"
+
 #: src/app/settings/playback.tsx
 msgid "{count, plural, one {# minute} other {# minutes}}"
 msgstr "{count, plural, one {# minute} other {# minutes}}"
@@ -184,13 +196,29 @@ msgstr "{movies} and {episodes} watched"
 msgid "{n, plural, one {# badge} other {# badges}}"
 msgstr "{n, plural, one {# badge} other {# badges}}"
 
+#: src/lib/format.ts
+msgid "{n, plural, one {# day ago} other {# days ago}}"
+msgstr "{n, plural, one {# day ago} other {# days ago}}"
+
 #: src/app/settings/_components/version-settings.tsx
 msgid "{n, plural, one {# quick filter} other {# quick filters}}"
 msgstr "{n, plural, one {# quick filter} other {# quick filters}}"
 
+#: src/lib/format.ts
+msgid "{n, plural, one {# week ago} other {# weeks ago}}"
+msgstr "{n, plural, one {# week ago} other {# weeks ago}}"
+
 #: src/app/settings/playback.tsx
 msgid "{n, plural, one {After # episode} other {After # episodes}}"
 msgstr "{n, plural, one {After # episode} other {After # episodes}}"
+
+#: src/lib/format.ts
+msgid "{n, plural, one {in # day} other {in # days}}"
+msgstr "{n, plural, one {in # day} other {in # days}}"
+
+#: src/lib/format.ts
+msgid "{n, plural, one {in # week} other {in # weeks}}"
+msgstr "{n, plural, one {in # week} other {in # weeks}}"
 
 #: src/features/community/browser.tsx
 msgid "{name} added"
@@ -5841,6 +5869,10 @@ msgstr "This trailer didn't play: {failure}"
 msgid "This trailer is gone."
 msgstr "This trailer is gone."
 
+#: src/features/versions/version-list.tsx
+msgid "This TV can't play {unsupported}"
+msgstr "This TV can't play {unsupported}"
+
 #: src/app/player/page.tsx
 msgid "This version didn't start."
 msgstr "This version didn't start."
@@ -5898,10 +5930,18 @@ msgstr "Title pages"
 msgid "Titles, synopses and version names stay in the language the server sends."
 msgstr "Titles, synopses and version names stay in the language the server sends."
 
+#: src/lib/format.ts
+msgid "today"
+msgstr "today"
+
 #: src/app/calendar/page.tsx
 #: src/app/live-tv/page.tsx
 msgid "Today"
 msgstr "Today"
+
+#: src/lib/format.ts
+msgid "tomorrow"
+msgstr "tomorrow"
 
 #: src/app/live-tv/page.tsx
 msgid "Tomorrow"
@@ -6531,6 +6571,7 @@ msgstr "While syncing subtitles by ear."
 msgid "While you're in it"
 msgstr "While you're in it"
 
+#: src/app/settings/theme.tsx
 #: src/lib/i18n.ts
 msgid "White"
 msgstr "White"
@@ -6586,6 +6627,10 @@ msgstr "Year"
 #: src/lib/i18n.ts
 msgid "Yellow"
 msgstr "Yellow"
+
+#: src/lib/format.ts
+msgid "yesterday"
+msgstr "yesterday"
 
 #: src/app/live-tv/page.tsx
 msgid "Yesterday"
