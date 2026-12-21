@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import React from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { SLIDE_RESIZE } from '@aiostreams/ui/carousel';
@@ -10,8 +10,9 @@ import { useItem } from '@/lib/jellyfin/queries';
 import { currentHost } from '@/lib/hosts';
 import { settings, useSetting } from '@/lib/settings';
 import { pageRtl } from '@/lib/direction';
-import { easeLayers, GLIDE_MS } from '@/lib/input/glide';
+import { easeLayers, GLIDE_MS, glideShift } from '@/lib/input/glide';
 import { inOverlay } from '@/lib/input/focus';
+import { isHurried, QUICK_MS } from '@/lib/input/pace';
 import {
   backdropUrls,
   cardImages,
@@ -36,16 +37,22 @@ import { useLatest } from '@/hooks/use-latest';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 
 const POINTER_REST_MS = 800;
-const FOCUS_REST_MS = 1200;
-/** How long focus rests before the opened card's art is fetched and drawn, unseen. */
-const READY_MS = 800;
+const FOCUS_REST_MS = 500;
+/** How long a card in a row has been open before its picture is drawn, so that it doesn't hold up the glide's start. */
+const DRAW_MS = 30;
+/** The details take a TV several frames, so they come once the row's glide has ended. */
+const SETTLED_MS = GLIDE_MS + 30;
+/** How long focus rests before a grid card's preview is fetched and drawn, unseen. */
+const READY_MS = 300;
 /** How long a preview shows its art before its trailer starts. */
 const TRAILER_MS = 1500;
 /** How long a trailer plays before the details over it fade. */
 const DETAILS_MS = 3000;
 /** The cards after an opening one that slide, at most: the rest are out of sight. */
 const SLIDING = 8;
-const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+/** Slower than a row's glide, so that a card is seen to open. */
+const OPEN_MS = 400;
+const EASE = 'cubic-bezier(0.3, 0, 0.2, 1)';
 // A collection's card already shows all it has.
 const previewed = ({ Type }: BaseItemDto) =>
   Type === 'Movie' || Type === 'Series' || Type === 'Episode';
@@ -64,6 +71,7 @@ interface Previews {
   rest(target: Target): void;
   /** Cancels only a waiting preview: an open one covers its card, so leaving the card enters it. */
   leave(): void;
+  /** `to` takes focus from the card. */
   blur(to: EventTarget | null): void;
 }
 
@@ -117,7 +125,7 @@ function slideFrom(cards: HTMLElement[], lefts: number[]) {
     if (dx)
       el.animate(
         [{ transform: `translateX(${dx}px)` }, { transform: 'none' }],
-        { duration: GLIDE_MS, easing: EASE }
+        { duration: GLIDE_MS, easing: 'ease-out' }
       );
   });
 }
@@ -131,7 +139,8 @@ function reveal(slide: HTMLElement) {
   }
   if (pageRtl()) return;
   const view = scroller.getBoundingClientRect();
-  const over = slide.getBoundingClientRect().right + 16 - view.right;
+  const gliding = glideShift(scroller)?.shift[0] ?? 0;
+  const over = slide.getBoundingClientRect().right - gliding + 16 - view.right;
   if (over <= 0) return;
   const from = scroller.scrollLeft;
   scroller.scrollLeft = from + over;
@@ -141,17 +150,33 @@ function reveal(slide: HTMLElement) {
 }
 
 /**
- * Lays the card out opened at once, then eases what moved: the cards after
- * it slide over, and the card is uncovered from its old edge, its frame and
- * opened layer moving opposite ways.
+ * Whether focus goes from one opened card to one that opens too. The widths
+ * they swap leave the cards around them where the row's own glide takes them.
  */
-function openSlide(card: HTMLElement) {
+const swaps = (from: HTMLElement, to: EventTarget | null) => {
+  const slide = slideOf(from);
+  return (
+    to instanceof Element &&
+    !!slide?.hasAttribute('data-open') &&
+    !!slide.closest('[data-nav-self-scroll]') &&
+    to.closest('[data-ui=media-row-item]')?.parentElement ===
+      slide.parentElement &&
+    !isHurried()
+  );
+};
+
+/**
+ * Lays the card out opened as focus reaches it. Its frame starts `from` where
+ * the opened card beside it was, standing still as the row glides beneath;
+ * with none there, the cards after it slide over.
+ */
+function openSlide(card: HTMLElement, from: number | null) {
   const slide = slideOf(card);
   const frame = frameOf(card);
   if (!slide || !frame) return;
   const grow = growthOf(frame);
   const height = frame.offsetHeight;
-  const after = following(slide);
+  const after = from === null ? following(slide) : [];
   const lefts = after.map((el) => el.offsetLeft);
   slide.style.flexBasis = `${slide.offsetWidth + grow}px`;
   slide.style.maxWidth = 'none';
@@ -160,38 +185,18 @@ function openSlide(card: HTMLElement) {
   slide.setAttribute('data-open', '');
   if (grow) reveal(slide);
   if (still()) return;
-  const layer = frame.querySelector<HTMLElement>('[data-ui=open-card]');
-  const poster = frame.querySelector<HTMLElement>('[data-ui=open-card-poster]');
-  const shift = pageRtl() ? grow : -grow;
-  const timing = { duration: GLIDE_MS, easing: EASE };
-  // Already its opened shape, it only shows its details.
-  if (!grow) {
-    layer?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-    return;
-  }
-  slide.setAttribute('data-opening', '');
   slideFrom(after, lefts);
-  frame
-    .animate(
-      [{ transform: `translateX(${shift}px)` }, { transform: 'none' }],
-      timing
-    )
-    .finished.then(
-      () => slide.removeAttribute('data-opening'),
-      () => {}
+  if (from === null) return;
+  const dx = from - frame.getBoundingClientRect().left;
+  if (dx)
+    frame.animate(
+      [{ transform: `translateX(${dx}px)` }, { transform: 'none' }],
+      { duration: GLIDE_MS, easing: 'ease-out' }
     );
-  layer?.animate(
-    [{ transform: `translateX(${-shift}px)` }, { transform: 'none' }],
-    timing
-  );
-  poster?.animate([{ opacity: 1 }, { opacity: 0 }], {
-    ...timing,
-    fill: 'forwards',
-  });
 }
 
 /** At once, before focus moves on and its row measures where to scroll. */
-function closeSlide(card: HTMLElement) {
+function closeSlide(card: HTMLElement, swapped = false) {
   const slide = slideOf(card);
   const frame = frameOf(card);
   if (!slide?.hasAttribute('data-open') || !frame) return;
@@ -199,14 +204,13 @@ function closeSlide(card: HTMLElement) {
   if (layer) layer.style.visibility = 'hidden';
   for (const el of [frame, layer])
     el?.getAnimations().forEach((a) => a.cancel());
-  const after = following(slide);
+  const after = swapped ? [] : following(slide);
   const lefts = after.map((el) => el.offsetLeft);
   slide.style.flexBasis = '';
   slide.style.maxWidth = '';
   frame.style.height = '';
   frame.style.aspectRatio = '';
   slide.removeAttribute('data-open');
-  slide.removeAttribute('data-opening');
   slide.removeAttribute('data-trailer');
   if (!slide.closest('[data-nav-self-scroll]'))
     slide.dispatchEvent(new Event(SLIDE_RESIZE, { bubbles: true }));
@@ -225,9 +229,6 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = React.useState<Shown | null>(null);
   const pending = React.useRef<Target | null>(null);
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
-  // A card opens only once its layer is whole, never filling in.
-  const drawn = React.useRef<HTMLElement | null>(null);
-  const opening = React.useRef<(() => void) | null>(null);
   const held = React.useRef<(() => void) | null>(null);
   const previews = React.useMemo<Previews>(() => {
     const release = () => {
@@ -238,15 +239,21 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
       timers.current.forEach(clearTimeout);
       timers.current = [];
       pending.current = null;
-      opening.current = null;
     };
-    const shut = () => {
+    // Where the opened card was that a row's next one opens in place of, as focus passes between them.
+    let left: number | null = null;
+    const shut = (to: EventTarget | null = null) => {
       release();
       cancel();
       const was = shownRef.current;
-      if (was?.inPlace) closeSlide(was.card);
+      left = null;
+      if (was?.inPlace) {
+        const swapped = swaps(was.card, to);
+        if (swapped)
+          left = frameOf(was.card)?.getBoundingClientRect().left ?? null;
+        closeSlide(was.card, swapped);
+      }
       shownRef.current = null;
-      drawn.current = null;
       setShown(null);
       setReady(null);
     };
@@ -256,7 +263,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
       const land = (e: FocusEvent) => {
         const to = e.target as Element;
         if (card.contains(to)) release();
-        else if (!inOverlay(to)) shut();
+        else if (!inOverlay(to)) shut(to);
       };
       document.addEventListener('focusin', land);
       held.current = () => document.removeEventListener('focusin', land);
@@ -265,6 +272,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
       rest(target) {
         const known = pending.current ?? shownRef.current;
         if (known?.item === target.item && known.card === target.card) return;
+        const from = left;
         shut();
         pending.current = target;
         const inPlace =
@@ -274,24 +282,23 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
           if (!target.card.isConnected) return;
           const next = { ...target, inPlace };
           shownRef.current = next;
-          if (!inPlace) return setShown(next);
-          // Shown before its layout changes, so no frame draws it half done.
-          flushSync(() => setShown(next));
-          openSlide(target.card);
+          setShown(next);
+          if (!inPlace) return;
+          openSlide(target.card, from);
+          timers.current.push(setTimeout(() => setReady(next), DRAW_MS));
         };
-        const due = () => {
-          if (drawn.current === target.card) show();
-          else opening.current = show;
-        };
+        if (inPlace) {
+          // Keys passing by open nothing until they rest.
+          if (!isHurried()) return show();
+          timers.current.push(setTimeout(show, QUICK_MS));
+          return;
+        }
         if (target.byFocus)
           timers.current.push(
             setTimeout(() => setReady({ ...target, inPlace }), READY_MS)
           );
         timers.current.push(
-          setTimeout(
-            inPlace ? due : show,
-            target.byFocus ? FOCUS_REST_MS : POINTER_REST_MS
-          )
+          setTimeout(show, target.byFocus ? FOCUS_REST_MS : POINTER_REST_MS)
         );
       },
       leave: cancel,
@@ -299,15 +306,9 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
         const was = shownRef.current;
         if (was?.inPlace && to instanceof Element && inOverlay(to))
           hold(was.card);
-        else shut();
+        else shut(to);
       },
     };
-  }, []);
-  const drew = React.useCallback((card: HTMLElement) => {
-    drawn.current = card;
-    const open = opening.current;
-    opening.current = null;
-    open?.();
   }, []);
   React.useEffect(
     () => () => {
@@ -362,15 +363,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
         )}
       {ready &&
         frame &&
-        createPortal(
-          <OpenCard
-            target={ready}
-            frame={frame}
-            open={shown?.card === ready.card}
-            onReady={() => drew(ready.card)}
-          />,
-          frame
-        )}
+        createPortal(<OpenCard target={ready} frame={frame} />, frame)}
     </PreviewContext.Provider>
   );
 }
@@ -467,7 +460,7 @@ function pushAside(
   const transition = still()
     ? ''
     : // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS
-      `transform ${GLIDE_MS}ms ${EASE}, opacity ${GLIDE_MS}ms ${EASE}`;
+      `transform ${OPEN_MS}ms ${EASE}, opacity ${OPEN_MS}ms ${EASE}`;
   // Cards slid past its edge would widen the page, which a TV's web view zooms out to fit.
   grid.style.overflowX = 'clip';
   for (const { el, dx, out } of moved) {
@@ -488,7 +481,7 @@ function pushAside(
         (el) => el instanceof HTMLElement && el.style.transform
       );
       if (!pushed) grid.style.overflowX = '';
-    }, GLIDE_MS);
+    }, OPEN_MS);
   };
 }
 
@@ -541,7 +534,7 @@ function Preview({
   React.useLayoutEffect(() => {
     const { past } = at;
     if (!opened || !past || still()) return;
-    const timing = { duration: GLIDE_MS, easing: EASE };
+    const timing = { duration: OPEN_MS, easing: EASE };
     // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS
     const round = `round ${PREVIEW_RADIUS}px`;
     box.current?.animate(
@@ -656,69 +649,39 @@ function Preview({
   );
 }
 
-/**
- * The card's opened layer, over its frame's own parts, with the poster fading
- * off its start as it opens. Drawn unseen first, so opening only moves it.
- */
-function OpenCard({
-  target,
-  frame,
-  open,
-  onReady,
-}: {
-  target: Target;
-  frame: HTMLElement;
-  open: boolean;
-  onReady: () => void;
-}) {
-  const { client } = useSession();
+/** The opened card's layer, fading in over its frame in place of the frame's own parts. */
+function OpenCard({ target, frame }: { target: Target; frame: HTMLElement }) {
   const { item } = target;
-  const [size] = React.useState(() => ({
-    width: frame.offsetWidth,
-    opened: frame.offsetWidth + growthOf(frame),
-    radius: parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0,
-  }));
+  const [radius] = React.useState(
+    () => parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0
+  );
   const [spot, setSpot] = React.useState<HTMLDivElement | null>(null);
-  const trailer = useCardTrailer(open);
+  const trailer = useCardTrailer(true);
+  const [settled, setSettled] = React.useState(false);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, []);
   React.useEffect(() => {
     slideOf(target.card)?.toggleAttribute('data-trailer', trailer.playing);
   }, [target.card, trailer.playing]);
-  const grows = size.opened > size.width;
   return (
     <div
       ref={setSpot}
       data-ui="open-card"
-      style={{ width: size.opened }}
-      className={cn(
-        'pointer-events-none absolute inset-y-0 start-0 overflow-hidden rounded-[inherit]',
-        !open && 'invisible'
-      )}
+      className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] duration-200 ease-out animate-in fade-in-0 motion-reduce:animate-none"
     >
       <PreviewBody
         listed={item}
         trailer={trailer.playing}
         fill
-        onReady={onReady}
+        details={settled}
       />
-      {grows && (
-        <div
-          data-ui="open-card-poster"
-          style={{ width: size.width }}
-          className="absolute inset-y-0 start-0"
-        >
-          <Artwork
-            src={(width) =>
-              cardImages(client, item, 'poster', { maxWidth: width })
-            }
-            alt=""
-          />
-        </div>
-      )}
       {trailer.started && spot && (
         <TrailerPreview
           item={item}
           spot={spot}
-          radius={size.radius}
+          radius={radius}
           onShown={trailer.setPlaying}
           onEnded={trailer.stop}
         />
@@ -731,20 +694,21 @@ function PreviewBody({
   listed,
   trailer = false,
   fill = false,
-  onReady,
+  details = true,
 }: {
   listed: BaseItemDto;
   /** Its trailer plays beneath: the art gives way, and the details soon after. */
   trailer?: boolean;
   fill?: boolean;
-  /** Once its details, art and logo are in, or known to be missing. */
-  onReady?: () => void;
+  /** False while only its art shows. */
+  details?: boolean;
 }) {
   const { client } = useSession();
-  const details = useItem(listed.Id ?? '');
-  const settled = !!details.data || details.isError;
   // A row's items leave out the overview and genres, but hold the latest watch state.
-  const item = { ...(details.data ?? listed), UserData: listed.UserData };
+  const item = {
+    ...(useItem(listed.Id ?? '').data ?? listed),
+    UserData: listed.UserData,
+  };
   const [quiet, setQuiet] = React.useState(false);
   React.useEffect(() => {
     if (!trailer) return setQuiet(false);
@@ -753,16 +717,6 @@ function PreviewBody({
   }, [trailer]);
   const logo = logoUrl(client, item, { maxWidth: 480 });
   const [failedLogo, setFailedLogo] = React.useState<string>();
-  const [loadedLogo, setLoadedLogo] = React.useState<string>();
-  const [artShown, setArtShown] = React.useState(false);
-  const ready =
-    settled &&
-    artShown &&
-    (!logo || logo === loadedLogo || logo === failedLogo);
-  const reported = useLatest(onReady);
-  React.useEffect(() => {
-    if (ready) reported.current?.();
-  }, [ready, reported]);
   const episode = item.Type === 'Episode';
   // A show's progress and running time aren't one video's.
   const series = item.Type === 'Series';
@@ -786,85 +740,91 @@ function PreviewBody({
   return (
     <div className={cn('relative', fill ? 'h-full' : 'aspect-video')}>
       <div className={cn('absolute inset-0', fade, trailer && 'opacity-0')}>
-        {/* Waiting to be whole, it draws the details' art, not the row's. */}
-        {(settled || !onReady) && (
-          <Artwork
-            // A thumb usually has the title in it, which the logo would repeat.
-            src={(width) =>
-              (episode ? landscapeUrls : backdropUrls)(client, item, {
-                maxWidth: width,
-              })
-            }
-            alt=""
-            onShown={() => setArtShown(true)}
-          />
-        )}
+        <Artwork
+          // A thumb usually has the title in it, which the logo would repeat.
+          src={(width) =>
+            (episode ? landscapeUrls : backdropUrls)(client, item, {
+              maxWidth: width,
+            })
+          }
+          alt=""
+        />
       </div>
-      <div className={cn('absolute -inset-px', fade, quiet && 'opacity-0')}>
-        {/* Past the box's clip: at a fractional size the shade can stop a row short. */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/0" />
-        <div className="absolute inset-x-0 bottom-0 space-y-1.5 px-4 pb-4">
-          {logo && failedLogo !== logo ? (
-            <CachedImage
-              data-ui="card-preview-logo"
-              src={logo}
-              alt={itemTitle(item)}
-              onLoad={() => setLoadedLogo(logo)}
-              onError={() => setFailedLogo(logo)}
-              className="max-h-10 w-auto max-w-[60%] object-contain object-left rtl:object-right"
-            />
-          ) : (
-            <p
-              data-ui="card-preview-title"
-              className="line-clamp-1 text-lg font-bold"
-            >
-              {itemTitle(item)}
-            </p>
+      {details && (
+        <div
+          className={cn(
+            'absolute -inset-px',
+            fade,
+            '[animation-duration:200ms] animate-in fade-in-0 motion-reduce:animate-none',
+            quiet && 'opacity-0'
           )}
-          {episode && (
-            <p
-              data-ui="card-preview-episode"
-              className="line-clamp-1 text-sm font-semibold"
-            >
-              {itemSubtitle(item)}
-            </p>
-          )}
-          {meta.length > 0 && (
-            <div
-              data-ui="card-preview-meta"
-              className="flex flex-wrap items-center gap-x-2 text-xs text-gray-300"
-            >
-              {meta.map(([name, part], i) => (
-                <React.Fragment key={name}>
-                  {i > 0 && (
-                    <span data-ui="meta-separator" className="text-gray-500">
-                      •
-                    </span>
-                  )}
-                  <span data-name={name}>{part}</span>
-                </React.Fragment>
-              ))}
-            </div>
-          )}
-          {genres && (
-            <p
-              data-ui="card-preview-genres"
-              className="line-clamp-1 text-xs text-gray-400"
-            >
-              {genres}
-            </p>
-          )}
-          {item.Overview && (
-            <p
-              data-ui="card-preview-overview"
-              className="line-clamp-2 text-xs text-gray-300"
-            >
-              {item.Overview}
-            </p>
+        >
+          {/* Past the box's clip: at a fractional size the shade can stop a row short. */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/0" />
+          <div className="absolute inset-x-0 bottom-0 space-y-1.5 px-4 pb-4">
+            {logo && failedLogo !== logo ? (
+              <CachedImage
+                data-ui="card-preview-logo"
+                src={logo}
+                alt={itemTitle(item)}
+                onError={() => setFailedLogo(logo)}
+                className="max-h-10 w-auto max-w-[60%] object-contain object-left rtl:object-right"
+              />
+            ) : (
+              <p
+                data-ui="card-preview-title"
+                className="line-clamp-1 text-lg font-bold"
+              >
+                {itemTitle(item)}
+              </p>
+            )}
+            {episode && (
+              <p
+                data-ui="card-preview-episode"
+                className="line-clamp-1 text-sm font-semibold"
+              >
+                {itemSubtitle(item)}
+              </p>
+            )}
+            {meta.length > 0 && (
+              <div
+                data-ui="card-preview-meta"
+                className="flex flex-wrap items-center gap-x-2 text-xs text-gray-300"
+              >
+                {meta.map(([name, part], i) => (
+                  <React.Fragment key={name}>
+                    {i > 0 && (
+                      <span data-ui="meta-separator" className="text-gray-500">
+                        •
+                      </span>
+                    )}
+                    <span data-name={name}>{part}</span>
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+            {genres && (
+              <p
+                data-ui="card-preview-genres"
+                className="line-clamp-1 text-xs text-gray-400"
+              >
+                {genres}
+              </p>
+            )}
+            {item.Overview && (
+              <p
+                data-ui="card-preview-overview"
+                className="line-clamp-2 text-xs text-gray-300"
+              >
+                {item.Overview}
+              </p>
+            )}
+          </div>
+          {progress != null && progress > 0 && (
+            <ProgressBar percent={progress} />
           )}
         </div>
-        {progress != null && progress > 0 && <ProgressBar percent={progress} />}
-      </div>
+      )}
     </div>
   );
 }

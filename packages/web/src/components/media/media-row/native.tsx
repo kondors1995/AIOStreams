@@ -18,11 +18,15 @@ function cardsInView(
   el: HTMLElement,
   row: HTMLElement
 ): [first: number, last: number] | undefined {
-  const [first, second] = row.children;
+  const [first, second, third] = row.children;
   if (!(first instanceof HTMLElement) || !(second instanceof HTMLElement))
     return;
-  // The cards are all one width.
-  const pitch = startOf(second, row) - startOf(first, row);
+  // The cards are all one width, save an opened one, which isn't both of the
+  // first two.
+  const starts = [first, second, third].flatMap((card) =>
+    card instanceof HTMLElement ? startOf(card, row) : []
+  );
+  const pitch = Math.min(...starts.slice(1).map((at, i) => at - starts[i]));
   if (pitch <= 0) return;
   const from = scrolled(el) - startOf(row, el) - startOf(first, row);
   return [Math.floor(from / pitch), Math.ceil((from + el.clientWidth) / pitch)];
