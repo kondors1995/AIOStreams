@@ -339,7 +339,14 @@ body::-webkit-scrollbar {
    rings. Fields keep their own, and anything else drawing one sets
    data-focus="own". Chained :not()s, since older TV browsers take no list. */
 html.dark {
-  --ring: rgb(var(--color-brand-400));
+  /* A little softer than the accent: it marks focus without shouting. */
+  --ring: rgb(var(--color-brand-400) / 0.85);
+}
+/* The mark fades in, and goes at once as focus moves on. */
+@keyframes ring-in {
+  from {
+    outline-color: transparent;
+  }
 }
 :focus-visible:not([data-focus='own']):not(input):not(textarea) {
   --tw-ring-color: transparent;
@@ -363,15 +370,11 @@ html[data-pointer-focus] :focus-visible [data-focus-frame] {
   outline: none !important;
   --tw-ring-color: transparent !important;
 }
-/* A card's ring goes round its picture, outside it, so nothing of the
-   picture is hidden; rows leave room for it. */
+/* A card's ring is thin, on its picture's edge and outside it, so nothing of
+   the picture is hidden; rows leave room for it. */
 [data-focus='own']:focus-visible [data-focus-frame] {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-/* Seen from across a room. */
-[data-tv] [data-focus='own']:focus-visible [data-focus-frame] {
-  outline-width: 3px;
+  animation: ring-in 200ms ease-out;
 }
 /* A card opened in its row draws its opened layer in place of its own parts.
    While it opens, its frame moves to uncover the layer and draws nothing

@@ -553,8 +553,7 @@ function Preview({
         'fixed z-30 cursor-pointer overflow-hidden rounded-xl bg-gray-900 shadow-[0_24px_48px_-12px_rgb(0_0_0/0.85)] ring-1 ring-white/10',
         !at.past &&
           'duration-200 ease-out animate-in fade-in-0 zoom-in-90 motion-reduce:animate-none',
-        target.byFocus &&
-          'outline outline-[3px] outline-offset-2 outline-[var(--ring)]',
+        target.byFocus && 'outline outline-2 outline-[var(--ring)]',
         tv && 'pointer-events-none',
         !opened && 'invisible'
       )}
