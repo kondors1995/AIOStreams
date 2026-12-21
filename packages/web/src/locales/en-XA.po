@@ -5892,6 +5892,10 @@ msgstr ""
 msgid "This trailer is gone."
 msgstr ""
 
+#: src/features/versions/version-list.tsx
+msgid "This TV can't play {unsupported}"
+msgstr ""
+
 #: src/app/player/page.tsx
 msgid "This version didn't start."
 msgstr ""

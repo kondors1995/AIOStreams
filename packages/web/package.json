@@ -10,6 +10,7 @@
     "build:standalone": "rsbuild build --env-mode standalone",
     "typecheck": "tsc --noEmit",
     "preview": "rsbuild preview",
+    "test": "node --test samsung.test.ts",
     "lint": "eslint src",
     "i18n:extract": "lingui extract --clean && lingui extract-template"
   },
