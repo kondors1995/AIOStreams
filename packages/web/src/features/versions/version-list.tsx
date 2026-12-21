@@ -39,6 +39,7 @@ import {
   useReplaceVersion,
   type Download,
 } from '@/lib/downloads';
+import { unsupportedOnTv } from '@/lib/playback/support';
 import {
   isNotice,
   placedNotices,
@@ -528,6 +529,7 @@ export function Versions({
                   },
                 ]),
           ];
+          const unsupported = unsupportedOnTv(source);
           return (
             <div
               key={source.Id}
@@ -569,9 +571,17 @@ export function Versions({
                   {source.Id === request.playing && (
                     <span
                       data-ui="version-playing"
-                      className="mb-1 inline-block rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-black"
+                      className="mb-1 me-1 inline-block rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-black"
                     >
                       <Trans>Playing</Trans>
+                    </span>
+                  )}
+                  {unsupported && (
+                    <span
+                      data-ui="version-unsupported"
+                      className="mb-1 inline-block rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-300"
+                    >
+                      <Trans>This TV can't play {unsupported}</Trans>
                     </span>
                   )}
                   <span
