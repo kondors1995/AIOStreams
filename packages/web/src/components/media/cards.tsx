@@ -96,6 +96,7 @@ export function Artwork({
   className,
   own,
   standIn,
+  eager = false,
   onShown,
 }: {
   src: ArtworkSource;
@@ -104,6 +105,8 @@ export function Artwork({
   /** How many leading sources are the item's own, `standIn` covering the rest. */
   own?: number;
   standIn?: React.ReactNode;
+  /** On screen as it is drawn, so not worth checking first. */
+  eager?: boolean;
   /** Once its picture shows, or it knows it has none. */
   onShown?: () => void;
 }) {
@@ -204,7 +207,7 @@ export function Artwork({
           data-ui="artwork"
           src={current}
           alt={alt}
-          loading="lazy"
+          loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           draggable={false}
           onLoad={(e) => onLoad(e.currentTarget)}

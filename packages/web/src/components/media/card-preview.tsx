@@ -34,6 +34,7 @@ import { CachedImage } from '@/components/cached-image';
 import { Scores, scoresOf } from './scores';
 import { TrailerPreview, useTrailersOn } from '@/features/trailers/preview';
 import { useLatest } from '@/hooks/use-latest';
+import { useWarmCards } from './warm-cards';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 
 const POINTER_REST_MS = 800;
@@ -73,14 +74,21 @@ interface Previews {
   leave(): void;
   /** `to` takes focus from the card. */
   blur(to: EventTarget | null): void;
+  /** A card that previews was drawn. */
+  drawn(): void;
 }
 
 const PreviewContext = React.createContext<Previews | null>(null);
 
 export function useCardPreview(item: BaseItemDto) {
   const previews = React.useContext(PreviewContext);
-  if (!previews || !previewed(item)) return undefined;
+  const on = previewed(item);
+  React.useEffect(() => {
+    if (on) previews?.drawn();
+  }, [previews, on]);
+  if (!previews || !on) return undefined;
   return {
+    id: item.Id,
     // Not on enter, which rows scrolling under a still pointer also send.
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       if (e.pointerType === 'mouse')
@@ -95,6 +103,12 @@ export function useCardPreview(item: BaseItemDto) {
       previews.blur(e.relatedTarget),
   };
 }
+
+const LOGO_WIDTH = 480;
+
+/** A thumb usually has the title in it, which the logo would repeat. */
+const openedArt: typeof backdropUrls = (client, item, size) =>
+  (item.Type === 'Episode' ? landscapeUrls : backdropUrls)(client, item, size);
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -230,6 +244,20 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
   const pending = React.useRef<Target | null>(null);
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
   const held = React.useRef<(() => void) | null>(null);
+  const { client } = useSession();
+  const warmSoon = useWarmCards(on, (item, card) => {
+    const frame = frameOf(card);
+    if (!frame) return [];
+    const width = frame.offsetWidth + growthOf(frame);
+    return [
+      { src: openedArt(client, item, { maxWidth: width })[0], width },
+      {
+        src: logoUrl(client, item, { maxWidth: LOGO_WIDTH }),
+        // The widest it shows: one decoded smaller would be drawn stretched.
+        width: width * 0.6,
+      },
+    ];
+  });
   const previews = React.useMemo<Previews>(() => {
     const release = () => {
       held.current?.();
@@ -272,6 +300,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
       rest(target) {
         const known = pending.current ?? shownRef.current;
         if (known?.item === target.item && known.card === target.card) return;
+        warmSoon();
         const from = left;
         shut();
         pending.current = target;
@@ -308,8 +337,9 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
           hold(was.card);
         else shut(to);
       },
+      drawn: warmSoon,
     };
-  }, []);
+  }, [warmSoon]);
   React.useEffect(
     () => () => {
       held.current?.();
@@ -652,9 +682,10 @@ function Preview({
 /** The opened card's layer, fading in over its frame in place of the frame's own parts. */
 function OpenCard({ target, frame }: { target: Target; frame: HTMLElement }) {
   const { item } = target;
-  const [radius] = React.useState(
-    () => parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0
-  );
+  const [size] = React.useState(() => ({
+    width: frame.offsetWidth,
+    radius: parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0,
+  }));
   const [spot, setSpot] = React.useState<HTMLDivElement | null>(null);
   const trailer = useCardTrailer(true);
   const [settled, setSettled] = React.useState(false);
@@ -675,13 +706,14 @@ function OpenCard({ target, frame }: { target: Target; frame: HTMLElement }) {
         listed={item}
         trailer={trailer.playing}
         fill
+        width={size.width}
         details={settled}
       />
       {trailer.started && spot && (
         <TrailerPreview
           item={item}
           spot={spot}
-          radius={radius}
+          radius={size.radius}
           onShown={trailer.setPlaying}
           onEnded={trailer.stop}
         />
@@ -694,12 +726,15 @@ function PreviewBody({
   listed,
   trailer = false,
   fill = false,
+  width,
   details = true,
 }: {
   listed: BaseItemDto;
   /** Its trailer plays beneath: the art gives way, and the details soon after. */
   trailer?: boolean;
   fill?: boolean;
+  /** Known ahead, so that its art needn't wait to be measured. */
+  width?: number;
   /** False while only its art shows. */
   details?: boolean;
 }) {
@@ -715,7 +750,7 @@ function PreviewBody({
     const timer = setTimeout(() => setQuiet(true), DETAILS_MS);
     return () => clearTimeout(timer);
   }, [trailer]);
-  const logo = logoUrl(client, item, { maxWidth: 480 });
+  const logo = logoUrl(client, item, { maxWidth: LOGO_WIDTH });
   const [failedLogo, setFailedLogo] = React.useState<string>();
   const episode = item.Type === 'Episode';
   // A show's progress and running time aren't one video's.
@@ -741,12 +776,12 @@ function PreviewBody({
     <div className={cn('relative', fill ? 'h-full' : 'aspect-video')}>
       <div className={cn('absolute inset-0', fade, trailer && 'opacity-0')}>
         <Artwork
-          // A thumb usually has the title in it, which the logo would repeat.
-          src={(width) =>
-            (episode ? landscapeUrls : backdropUrls)(client, item, {
-              maxWidth: width,
-            })
+          src={
+            width
+              ? openedArt(client, item, { maxWidth: width })
+              : (drawn) => openedArt(client, item, { maxWidth: drawn })
           }
+          eager={!!width}
           alt=""
         />
       </div>
