@@ -5,33 +5,39 @@ import { settings } from '@/lib/settings';
 import { appLog } from '@/lib/hosts/shell/bridge';
 import { useLatest } from '@/hooks/use-latest';
 import type { PlayerState } from './controller';
+import { unsupportedOnTv } from './support';
 
 /** Buffering this long while playing counts as the version failing. */
 const STALL_MS = 15_000;
 
 /** Versions that failed for this title, until one plays. */
 const failed = new Map<string, Set<string>>();
+/** Every one that has failed, kept so that starting over from the top of the list ends. */
+const everFailed = new Map<string, Set<string>>();
 
 export function noteFailed(itemId: string, source: SourceInfo): void {
-  const set = failed.get(itemId) ?? new Set();
-  set.add(source.Id!);
-  failed.set(itemId, set);
+  for (const map of [failed, everFailed])
+    map.set(itemId, (map.get(itemId) ?? new Set()).add(source.Id!));
 }
 
 export function noteStarted(itemId: string): void {
   failed.delete(itemId);
 }
 
-/** The versions after `source` in the list that haven't failed here, to fail over to. */
+/**
+ * The versions after `source` in the list that haven't failed here, to fail
+ * over to. One the TV can't decode is listed last, so any other may follow it.
+ */
 export function nextVersions(
   itemId: string,
   versions: SourceInfo[],
   source: SourceInfo
 ): SourceInfo[] {
-  const tried = failed.get(itemId);
   const at = versions.findIndex((v) => v.Id === source.Id);
+  const fromTop = !!unsupportedOnTv(versions[at] ?? source);
+  const tried = (fromTop ? everFailed : failed).get(itemId);
   return versions
-    .slice(at + 1)
+    .slice(fromTop ? 0 : at + 1)
     .filter((v) => v.Id !== source.Id && !tried?.has(v.Id!));
 }
 
