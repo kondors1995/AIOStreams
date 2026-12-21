@@ -80,6 +80,24 @@ function lookUp(src: string): Lookup {
   return lookup;
 }
 
+/** Loads and decodes an image, to be shown `width` wide, before anything shows it. */
+export async function warmImage(src: string, width: number): Promise<void> {
+  const { enabled, categories } = settings.cache;
+  const image = new Image();
+  image.src =
+    enabled.read() && categories.artwork.read()
+      ? (urls.get(src)?.src ?? (await lookUp(src).url))
+      : src;
+  // The TV app decodes at the size an image has on the page, and nothing off it.
+  image.style.cssText = `position:fixed;top:0;width:${width}px;visibility:hidden;pointer-events:none`;
+  document.body.append(image);
+  try {
+    await image.decode();
+  } finally {
+    image.remove();
+  }
+}
+
 function useArtworkSaved(): boolean {
   const [enabled] = useSetting(settings.cache.enabled);
   const [artwork] = useSetting(settings.cache.categories.artwork);

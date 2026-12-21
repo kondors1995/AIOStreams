@@ -95,6 +95,7 @@ export function Artwork({
   className,
   own,
   standIn,
+  eager = false,
 }: {
   src: ArtworkSource;
   alt: string;
@@ -102,6 +103,8 @@ export function Artwork({
   /** How many leading sources are the item's own, `standIn` covering the rest. */
   own?: number;
   standIn?: React.ReactNode;
+  /** On screen as it is drawn, so not worth checking first. */
+  eager?: boolean;
 }) {
   const [box, measure] = useBox();
   const resolved =
@@ -190,7 +193,7 @@ export function Artwork({
           data-ui="artwork"
           src={current}
           alt={alt}
-          loading="lazy"
+          loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           draggable={false}
           onLoad={(e) => onLoad(e.currentTarget)}

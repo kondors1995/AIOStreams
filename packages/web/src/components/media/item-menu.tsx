@@ -213,6 +213,7 @@ export function ItemMenu({
   const art = useArtTarget(target.item);
   const open = React.useContext(OpenMenu);
   const watched = {
+    'data-previews': preview?.id,
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       heroTarget?.onPointerMove(e);
       preview?.onPointerMove(e);
