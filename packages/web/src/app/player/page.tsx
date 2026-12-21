@@ -27,6 +27,7 @@ import {
 import { useRefreshAll } from '@/lib/jellyfin/watch-state';
 import {
   findVersion,
+  isNotice,
   lastVersionOf,
   lastVersions,
   playableSources,
@@ -476,7 +477,10 @@ function useNextLiveVersion(
     const info = await queryClient
       .fetchQuery(infoOptions(item.Id!))
       .catch(() => undefined);
-    const versions = playableSources(info);
+    // The server's order, as one the TV can't decode is last in the list's.
+    const versions = ((info?.MediaSources ?? []) as SourceInfo[]).filter(
+      (v) => !isNotice(v)
+    );
     const index = versions.findIndex((v) => v.Id === source.Id) + 1;
     const next = versions[index];
     if (!next) return false;

@@ -22,6 +22,7 @@ import {
   playOn as moveOn,
 } from '@/lib/playback/session';
 import { playableSources } from '@/lib/playback/sources';
+import { unsupportedOnTv } from '@/lib/playback/support';
 import { playerUrl, requiredHeaders } from '@/lib/playback/stream';
 import { openFromEngine, streamsFromEngine } from '@/lib/playback/start';
 import type { EngineStream } from '@/lib/streams';
@@ -96,8 +97,13 @@ function carryOn(
   fallbackFirst: boolean
 ): SourceInfo | undefined {
   const group = current.aiostreams?.bingeGroup;
+  // Not in one the TV can't decode, unless this one is that already.
   const same = group
-    ? sources.find((s) => s.aiostreams?.bingeGroup === group)
+    ? sources.find(
+        (s) =>
+          s.aiostreams?.bingeGroup === group &&
+          (!unsupportedOnTv(s) || !!unsupportedOnTv(current))
+      )
     : undefined;
   return (
     same ?? (sources.length === 1 || fallbackFirst ? sources[0] : undefined)
