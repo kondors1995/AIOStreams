@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { unplayableOnSamsung } from './src/lib/playback/samsung.ts';
+import {
+  listedAudio,
+  unplayableOnSamsung,
+} from './src/lib/playback/samsung.ts';
 
 const source = (audio: (string | undefined)[], video = {}, aiostreams = {}) =>
   ({
@@ -9,7 +12,7 @@ const source = (audio: (string | undefined)[], video = {}, aiostreams = {}) =>
       ...audio.map((Codec, i) => ({ Type: 'Audio', Codec, Title: `${i}` })),
     ],
     aiostreams,
-  }) as unknown as Parameters<typeof unplayableOnSamsung>[0];
+  }) as unknown as Parameters<typeof listedAudio>[0];
 const verdict = (...args: Parameters<typeof source>) =>
   unplayableOnSamsung(source(...args), '5.5');
 
@@ -44,6 +47,14 @@ test('names AV1 on TVs before Tizen 6 alone', () => {
   assert.equal(unplayableOnSamsung(av1, '5.5'), 'AV1');
   assert.equal(unplayableOnSamsung(av1, '6.5'), null);
   assert.equal(unplayableOnSamsung(av1, ''), null);
+});
+
+test("matches the player's audio to the server's, past what the player leaves out", () => {
+  const titles = (audio: string[], count: number) =>
+    listedAudio(source(audio), count).map((s) => s.Title);
+  assert.deepEqual(titles(['aac', 'ac3'], 2), ['0', '1']);
+  assert.deepEqual(titles(['truehd', 'ac3', 'dts', 'aac'], 2), ['1', '3']);
+  assert.deepEqual(titles(['aac', 'ac3', 'eac3'], 2), []);
 });
 
 test('judges a listed version, which has no streams, by its tags', () => {

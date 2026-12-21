@@ -24,6 +24,8 @@ import type {
   EngineTrack,
   ServerSubtitle,
 } from '@/lib/playback/engine';
+import { ownTrackLabel } from '@/lib/playback/controller';
+import { listedAudio } from '@/lib/playback/samsung';
 import { appBridge, appLog, type ShellMessage } from './bridge';
 import { appEngine } from './player';
 
@@ -58,11 +60,23 @@ export const tvAppEngine: EngineFactory = (emit, opts) => {
   const pickedFromPlayer = () =>
     playerTracks.some((t) => t.type === 'subtitle' && t.id === picked);
 
+  // The player names a track by a two-letter language alone.
+  const namedAudio = () => {
+    const audio = playerTracks.filter((t) => t.type === 'audio');
+    const streams = file ? listedAudio(file.source, audio.length) : [];
+    return audio.map((t, i) => {
+      const title = t.title || streams[i]?.Title || undefined;
+      const known = t.lang && t.lang !== 'und';
+      const lang = (known ? t.lang : streams[i]?.Language) || t.lang;
+      return { ...t, title, lang, label: ownTrackLabel(title, lang, i + 1) };
+    });
+  };
+
   const listTracks = () =>
     emit({
       type: 'tracks',
       tracks: [
-        ...playerTracks.filter((t) => t.type === 'audio'),
+        ...namedAudio(),
         ...(ownTracks.length
           ? ownTracks.map(ownSubtitleTrack)
           : playerTracks.filter((t) => t.type === 'subtitle')),
