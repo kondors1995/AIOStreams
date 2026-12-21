@@ -377,19 +377,24 @@ html[data-pointer-focus] :focus-visible [data-focus-frame] {
   animation: ring-in 200ms ease-out;
 }
 /* A card opened in its row draws its opened layer in place of its own parts.
-   While it opens, its frame moves to uncover the layer and draws nothing
-   itself; under a trailer, nothing covers the video beneath the page. */
+   Under a trailer, nothing covers the video beneath the page. */
 [data-ui='media-row-item'][data-open]
   [data-focus-frame]
   > :not([data-ui='open-card']) {
   visibility: hidden;
 }
-[data-ui='media-row-item'][data-opening] [data-focus-frame],
 [data-ui='media-row-item'][data-trailer] [data-focus-frame] {
   background: transparent;
   box-shadow: none;
 }
-[data-ui='media-row-item'][data-opening] [data-focus-frame],
+/* Over the cards that glide past it, its ring as still as its frame. */
+[data-ui='media-row-item'][data-open] {
+  position: relative;
+  z-index: 1;
+}
+[data-ui='media-row-item'][data-open] [data-focus-frame] {
+  animation: none;
+}
 [data-previewed] [data-focus-frame] {
   outline-color: transparent !important;
 }
