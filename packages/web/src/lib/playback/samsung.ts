@@ -62,3 +62,15 @@ export function unplayableOnSamsung(
   if (audioTags.includes('TrueHD')) return 'TrueHD';
   return audioTags.some((t) => t.startsWith('DTS')) ? 'DTS' : null;
 }
+
+/**
+ * The server's entries for the `count` audio tracks a TV's player lists. Both
+ * keep the file's order, but the player leaves out what it can't decode; where
+ * the lists still differ in length, a place may not be the same track.
+ */
+export function listedAudio(source: SourceInfo, count: number): MediaStream[] {
+  const all = inFile(source);
+  if (all.length === count) return all;
+  const decoded = all.filter((s) => !NO_AUDIO[codecOf(s)]);
+  return decoded.length === count ? decoded : [];
+}
