@@ -13,6 +13,8 @@ import {
   titleOf,
 } from '@/lib/playback/session';
 import { playableSources } from '@/lib/playback/sources';
+import { mayFollow } from '@/lib/playback/samsung';
+import { unsupportedOnTv } from '@/lib/playback/support';
 import { chosenPlayer } from '@/lib/playback/player-choice';
 import { requestItem } from '@/lib/jellyfin/queries';
 import { usePlaybackInfoOptions } from '@/lib/jellyfin/playback-info';
@@ -169,12 +171,17 @@ export function usePartyFollow(onOpen: () => void): void {
         const source = matchingVersion(
           playableSources(info),
           item.version,
-          (sources) =>
-            sources.find(
+          (sources) => {
+            const group = previous?.aiostreams?.bingeGroup;
+            if (!group) return undefined;
+            const current = unsupportedOnTv(previous);
+            const firstPlays = !!sources[0] && !unsupportedOnTv(sources[0]);
+            return sources.find(
               (s) =>
-                !!previous?.aiostreams?.bingeGroup &&
-                s.aiostreams?.bingeGroup === previous.aiostreams.bingeGroup
-            )
+                s.aiostreams?.bingeGroup === group &&
+                mayFollow(unsupportedOnTv(s), current, firstPlays)
+            );
+          }
         );
         if (!source?.Id)
           return sitOut(entry, t`No version of ${title} plays here.`);

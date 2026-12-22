@@ -27,6 +27,7 @@ import {
   playOn as moveOn,
 } from '@/lib/playback/session';
 import { playableSources } from '@/lib/playback/sources';
+import { mayFollow } from '@/lib/playback/samsung';
 import { unsupportedOnTv } from '@/lib/playback/support';
 import { playerUrl, requiredHeaders } from '@/lib/playback/stream';
 import { openFromEngine, streamsFromEngine } from '@/lib/playback/start';
@@ -103,13 +104,12 @@ function carryOn(
   fallbackFirst: boolean
 ): SourceInfo | undefined {
   const group = current.aiostreams?.bingeGroup;
-  // Not in one the TV surely can't decode, unless this one is that already.
+  const firstPlays =
+    fallbackFirst && !!sources[0] && !unsupportedOnTv(sources[0]);
+  const plays = (s: SourceInfo) =>
+    mayFollow(unsupportedOnTv(s), unsupportedOnTv(current), firstPlays);
   const same = group
-    ? sources.find(
-        (s) =>
-          s.aiostreams?.bingeGroup === group &&
-          (!unsupportedOnTv(s)?.sure || !!unsupportedOnTv(current))
-      )
+    ? sources.find((s) => s.aiostreams?.bingeGroup === group && plays(s))
     : undefined;
   return (
     same ?? (sources.length === 1 || fallbackFirst ? sources[0] : undefined)

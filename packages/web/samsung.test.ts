@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   listedAudio,
+  mayFollow,
   unplayableOnSamsung,
 } from './src/lib/playback/samsung.ts';
 
@@ -89,4 +90,16 @@ test('is sure of the audio only for a file that was opened', () => {
   // Another Jellyfin server, whose tracks are the file's own.
   const jellyfin = { ...source(['dts']), aiostreams: undefined } as never;
   assert.equal(unplayableOnSamsung(jellyfin, '5.5')?.sure, true);
+});
+
+test('carries on only into a version no surer to fail than this one', () => {
+  const sure = { label: 'TrueHD', sure: true };
+  const unsure = { label: 'TrueHD', sure: false };
+  assert.equal(mayFollow(null, unsure, true), true);
+  assert.equal(mayFollow(sure, unsure, true), false);
+  assert.equal(mayFollow(sure, null, false), false);
+  assert.equal(mayFollow(unsure, unsure, true), true);
+  assert.equal(mayFollow(unsure, null, true), false);
+  assert.equal(mayFollow(unsure, null, false), true);
+  assert.equal(mayFollow(sure, sure, true), true);
 });

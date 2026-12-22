@@ -38,6 +38,17 @@ export interface Unplayable {
   sure: boolean;
 }
 
+/**
+ * Whether playback may carry on by itself into a version with the verdict
+ * `next` from one with `current`. One that only may not play, which would be
+ * silent, gives way to an `other` that does, unless this one is as unsure.
+ */
+export const mayFollow = (
+  next: Unplayable | null,
+  current: Unplayable | null,
+  other: boolean
+): boolean => !next || !!current?.sure || (!next.sure && (!!current || !other));
+
 const surely = (label: string): Unplayable => ({ label, sure: true });
 
 /** What a Samsung TV can't play in `source`, or null when it can or there's no telling. */
