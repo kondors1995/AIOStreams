@@ -17,6 +17,10 @@ class App : CoreUIApplication
     TvPlayer player;
     Keyboard keyboard;
 
+    /// What a start is doing, left behind by one that crashed or hung.
+    string Step => Path.Combine(DirectoryInfo.Data, "step.txt");
+    bool pageRan;
+
     static string Version => typeof(App).Assembly.GetName().Version.ToString(3);
     static string SystemVersion => Info("http://tizen.org/feature/platform.version");
     static string Model => Info("http://tizen.org/system/model_name");
@@ -33,11 +37,10 @@ class App : CoreUIApplication
 #if INSPECTABLE
         Inspection.Start(Exit);
 #endif
-        string step = Path.Combine(DirectoryInfo.Data, "step.txt");
-        if (File.Exists(step))
+        if (File.Exists(Step))
         {
-            string last = File.ReadAllText(step);
-            File.Delete(step);
+            string last = File.ReadAllText(Step);
+            File.Delete(Step);
             ShowError("the last start stopped while " + last + ".\n\n" + Log.Tail("renderer.last.log", 12) + "\nOpen the app again to try again.");
             return;
         }
@@ -60,10 +63,10 @@ class App : CoreUIApplication
             }, doing =>
             {
                 Log.Write(doing);
-                File.WriteAllText(step, doing);
+                File.WriteAllText(Step, doing);
             });
             Log.Write("loaded by " + renderer.LoadedBy);
-            Task.Delay(STARTED_MS).ContinueWith(_ => File.Delete(step));
+            Task.Delay(STARTED_MS).ContinueWith(_ => File.Delete(Step));
             player = new TvPlayer(video, Send, ShowVideo);
             keyboard = new Keyboard(text => renderer?.Type(text), () => renderer?.Focus());
             renderer.Failed += reason => EcoreMainloop.PostAndWakeUp(() =>
@@ -81,7 +84,7 @@ class App : CoreUIApplication
         catch (Exception e)
         {
             Log.Write("could not start: " + e);
-            File.Delete(step);
+            File.Delete(Step);
             ShowError(e.Message);
         }
     }
@@ -95,12 +98,15 @@ class App : CoreUIApplication
     protected override void OnPause()
     {
         Crashes.InFront(false);
+        // Left by hand, so the start didn't fail.
+        if (pageRan) File.Delete(Step);
         base.OnPause();
     }
 
     protected override void OnTerminate()
     {
         Crashes.InFront(false);
+        if (pageRan) File.Delete(Step);
         renderer?.Dispose();
         base.OnTerminate();
     }
@@ -123,6 +129,7 @@ class App : CoreUIApplication
 
     void OnMessage(string text)
     {
+        pageRan = true;
         if (!(Json.Parse(text) is Dictionary<string, object> message)) return;
         string type = message.Text("type") ?? "";
 #if INSPECTABLE
