@@ -31,6 +31,7 @@ import {
   lastVersionOf,
   lastVersions,
   playableSources,
+  shortOfTitle,
 } from '@/lib/playback/sources';
 import { type Live, useLive } from '@/lib/live-value';
 import { chosenPlayer } from '@/lib/playback/player-choice';
@@ -1035,10 +1036,13 @@ function Player({
     () => engine?.stream?.onCorrupt(() => onReload?.(position.current())),
     [engine, onReload, position]
   );
-  const { started } = player.state;
+  // A notice clip in the title's place has failed, though it plays.
+  const started =
+    player.state.started &&
+    !shortOfTitle(player.state.durationMs, ticksToMs(item.RunTimeTicks));
   React.useEffect(() => {
-    if (started) noteStarted(item.Id!);
-  }, [started, item.Id]);
+    if (started) noteStarted(item.Id!, source);
+  }, [started, item.Id, source]);
   const segments = useShownSegments(
     item,
     useSegments(item.Id!).data?.Items,
