@@ -81,8 +81,19 @@ function lookUp(src: string): Lookup {
   return lookup;
 }
 
+/** Unwanted by all, it frees one of the server's few connections. */
+function release(src: string, lookup: Lookup): void {
+  if (--lookup.users) return;
+  lookup.controller.abort();
+  if (lookups.get(src) === lookup) lookups.delete(src);
+}
+
 /** Loads and decodes an image, to be shown `width` wide, before anything shows it. */
-export async function warmImage(src: string, width: number): Promise<void> {
+export async function warmImage(
+  src: string,
+  width: number,
+  signal?: AbortSignal
+): Promise<void> {
   const { enabled, categories } = settings.cache;
   let url = src;
   if (enabled.read() && categories.artwork.read()) {
@@ -92,10 +103,17 @@ export async function warmImage(src: string, width: number): Promise<void> {
       const lookup = lookUp(src);
       // Counted, so that a card leaving the page doesn't cancel it.
       lookup.users++;
+      let held = true;
+      const drop = () => {
+        if (held) release(src, lookup);
+        held = false;
+      };
+      signal?.addEventListener('abort', drop, { once: true });
       url = await lookup.url;
-      lookup.users--;
+      drop();
     }
   }
+  if (signal?.aborted) throw new Error('No longer wanted');
   const image = new Image();
   image.src = url;
   // The TV app decodes at the size an image has on the page, and nothing off it.
@@ -137,10 +155,7 @@ export function useSavedSrc(
     });
     return () => {
       live = false;
-      // Unwanted now, so it frees one of the server's few connections.
-      if (--lookup.users) return;
-      lookup.controller.abort();
-      if (lookups.get(src) === lookup) lookups.delete(src);
+      release(src, lookup);
     };
   }, [src, on, known, wanted]);
   if (!src || !on) return src;

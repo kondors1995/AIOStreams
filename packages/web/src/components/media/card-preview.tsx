@@ -33,7 +33,7 @@ import { Scores, scoresOf } from './scores';
 import { TrailerPreview, useTrailersOn } from '@/features/trailers/preview';
 import { useLatest } from '@/hooks/use-latest';
 import { warmImage } from '@/lib/cache/images';
-import { isWarm, noteWarm, useWarmCards } from './warm-cards';
+import { cardKey, isReady, noteReady, useWarmCards } from './warm-cards';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 
 const POINTER_REST_MS = 800;
@@ -135,6 +135,16 @@ function growthOf(frame: HTMLElement): number {
   );
 }
 
+const openedWidth = (card: HTMLElement) => {
+  const frame = frameOf(card);
+  return frame ? frame.offsetWidth + growthOf(frame) : 0;
+};
+
+/** Whether the picture `card` opens to is loaded. */
+const pictureReady = (card: HTMLElement | null) =>
+  !!card?.dataset.previews &&
+  isReady(cardKey(card.dataset.previews, openedWidth(card)));
+
 /** Eases cards that a row laid out anew back from `dx` away. All move as far, so none is measured. */
 function slideFrom(cards: HTMLElement[], dx: number) {
   if (!dx) return;
@@ -179,10 +189,10 @@ const swaps = (from: HTMLElement, to: EventTarget | null) => {
   return (
     !!slide?.hasAttribute('data-open') &&
     opensAtOnce(slide) &&
-    isWarm(next?.dataset.previews) &&
     to.closest('[data-ui=media-row-item]')?.parentElement ===
       slide.parentElement &&
-    !isHurried()
+    !isHurried() &&
+    pictureReady(next)
   );
 };
 
@@ -267,29 +277,26 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
   const pending = React.useRef<Target | null>(null);
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
   const { client } = useSession();
-  const warmSoon = useWarmCards(on, (item, card) => {
-    const frame = frameOf(card);
-    if (!frame) return [];
-    const width = frame.offsetWidth + growthOf(frame);
-    return [
-      { src: openedArt(client, item, { maxWidth: width })[0], width },
-      {
-        src: logoUrl(client, item, { maxWidth: LOGO_WIDTH }),
-        // The widest it shows: one decoded smaller would be drawn stretched.
-        width: width * 0.6,
-      },
-    ];
-  });
+  const warmSoon = useWarmCards(on, openedWidth, (item, width) => [
+    { src: openedArt(client, item, { maxWidth: width })[0], width },
+    {
+      src: logoUrl(client, item, { maxWidth: LOGO_WIDTH }),
+      // The widest it shows: one decoded smaller would be drawn stretched.
+      width: width * 0.6,
+    },
+  ]);
   const previews = React.useMemo<Previews>(() => {
-    const warmPicture = async ({ item, card }: Target) => {
-      const frame = frameOf(card);
-      if (!frame || !item.Id) return;
-      const width = frame.offsetWidth + growthOf(frame);
+    let loading: AbortController | undefined;
+    const loadPicture = async ({ item, card }: Target) => {
+      const width = openedWidth(card);
       const src = openedArt(client, item, { maxWidth: width })[0];
-      if (src) await warmImage(src, width);
-      noteWarm(item.Id);
+      if (!src || !item.Id) return;
+      loading = new AbortController();
+      await warmImage(src, width, loading.signal);
+      noteReady(cardKey(item.Id, width));
     };
     const cancel = () => {
+      loading?.abort();
       timers.current.forEach(clearTimeout);
       timers.current = [];
       pending.current = null;
@@ -331,15 +338,13 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
         };
         if (inPlace && opensAtOnce(slide)) {
           const open = () => {
-            if (isWarm(target.item.Id)) return show();
+            if (pictureReady(target.card)) return show();
             // Its picture first, as it would open on an empty box.
             const settle = () => {
-              if (pending.current !== target) return;
-              cancel();
-              show();
+              if (pending.current === target) show();
             };
             timers.current.push(setTimeout(settle, PICTURE_MS));
-            void warmPicture(target).then(settle, settle);
+            void loadPicture(target).then(settle, settle);
           };
           // Keys passing by open nothing until they rest.
           if (!isHurried()) return open();
@@ -354,9 +359,9 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
           setTimeout(show, target.byFocus ? FOCUS_REST_MS : POINTER_REST_MS)
         );
       },
-      // An opened card's own timers go on.
+      // A row moving to focus also takes cards from under a still pointer.
       leave: () => {
-        if (pending.current) cancel();
+        if (pending.current && !pending.current.byFocus) cancel();
       },
       blur: shut,
       drawn: warmSoon,
