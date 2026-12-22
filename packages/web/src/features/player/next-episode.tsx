@@ -97,13 +97,18 @@ function carryOn(
   fallbackFirst: boolean
 ): SourceInfo | undefined {
   const group = current.aiostreams?.bingeGroup;
-  // Not in one the TV surely can't decode, unless this one is that already.
+  // Not in one the TV can't decode, unless this one is that already. One that
+  // only may not play, which would be silent, gives way to a first that does.
+  const firstPlays =
+    fallbackFirst && !!sources[0] && !unsupportedOnTv(sources[0]);
+  const plays = (s: SourceInfo) => {
+    const verdict = unsupportedOnTv(s);
+    return (
+      !verdict || !!unsupportedOnTv(current) || (!verdict.sure && !firstPlays)
+    );
+  };
   const same = group
-    ? sources.find(
-        (s) =>
-          s.aiostreams?.bingeGroup === group &&
-          (!unsupportedOnTv(s)?.sure || !!unsupportedOnTv(current))
-      )
+    ? sources.find((s) => s.aiostreams?.bingeGroup === group && plays(s))
     : undefined;
   return (
     same ?? (sources.length === 1 || fallbackFirst ? sources[0] : undefined)
