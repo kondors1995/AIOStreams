@@ -16,6 +16,8 @@ class App : CoreUIApplication
     Renderer.Tizen.Renderer renderer;
     TvPlayer player;
     Keyboard keyboard;
+    /// Black in the video's window until the first video, as the TV's own blue shows through it.
+    Rectangle cover;
 
     /// What a start is doing, left behind by one that crashed or hung.
     string Step => Path.Combine(DirectoryInfo.Data, "step.txt");
@@ -46,9 +48,10 @@ class App : CoreUIApplication
         }
         try
         {
-            // Shown first, as a window shown later goes above it.
             var video = new Window("video") { Alpha = true };
-            video.Show();
+            cover = new Rectangle(video) { Color = Color.Black };
+            cover.Resize(1920, 1080);
+            cover.Show();
             renderer = Renderer.Tizen.Renderer.Open(Path.Combine(Path.GetDirectoryName(DirectoryInfo.Resource.TrimEnd('/')), "lib"), new Page
             {
                 Folder = Path.Combine(DirectoryInfo.Resource, "web"),
@@ -64,6 +67,8 @@ class App : CoreUIApplication
             {
                 Log.Write(doing);
                 File.WriteAllText(Step, doing);
+                // Before the page's window, which goes above it, and no sooner, as it ends the TV's loading screen.
+                if (doing == "starting the page") video.Show();
             });
             Log.Write("loaded by " + renderer.LoadedBy);
             Task.Delay(STARTED_MS).ContinueWith(_ => File.Delete(Step));
@@ -206,7 +211,8 @@ class App : CoreUIApplication
 
     void ShowVideo(bool shown)
     {
-        if (!shown) renderer?.Cut(0, 0, 0, 0, 0, 0);
+        if (shown) cover.Hide();
+        else renderer?.Cut(0, 0, 0, 0, 0, 0);
         renderer?.SeeThrough(shown);
     }
 
