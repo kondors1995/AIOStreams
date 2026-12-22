@@ -1,4 +1,5 @@
 import React from 'react';
+import { markShown } from '@/lib/artwork/drawn';
 import { imageAccept, noteRead, refused } from '@/lib/artwork/reads';
 import { blobAddress, type BlobAddress } from '@/lib/artwork/shrink';
 import { isReachable } from '@/lib/jellyfin/connection';
@@ -83,16 +84,27 @@ function lookUp(src: string): Lookup {
 /** Loads and decodes an image, to be shown `width` wide, before anything shows it. */
 export async function warmImage(src: string, width: number): Promise<void> {
   const { enabled, categories } = settings.cache;
+  let url = src;
+  if (enabled.read() && categories.artwork.read()) {
+    const known = urls.get(src)?.src;
+    if (known) url = known;
+    else {
+      const lookup = lookUp(src);
+      // Counted, so that a card leaving the page doesn't cancel it.
+      lookup.users++;
+      url = await lookup.url;
+      lookup.users--;
+    }
+  }
   const image = new Image();
-  image.src =
-    enabled.read() && categories.artwork.read()
-      ? (urls.get(src)?.src ?? (await lookUp(src).url))
-      : src;
+  image.src = url;
   // The TV app decodes at the size an image has on the page, and nothing off it.
   image.style.cssText = `position:fixed;top:0;width:${width}px;visibility:hidden;pointer-events:none`;
   document.body.append(image);
   try {
     await image.decode();
+    // So it shows at once, without the fade of one still loading.
+    markShown(src);
   } finally {
     image.remove();
   }

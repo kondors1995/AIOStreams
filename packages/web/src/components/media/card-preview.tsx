@@ -32,7 +32,8 @@ import { CachedImage } from '@/components/cached-image';
 import { Scores, scoresOf } from './scores';
 import { TrailerPreview, useTrailersOn } from '@/features/trailers/preview';
 import { useLatest } from '@/hooks/use-latest';
-import { useWarmCards } from './warm-cards';
+import { warmImage } from '@/lib/cache/images';
+import { isWarm, noteWarm, useWarmCards } from './warm-cards';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 
 const POINTER_REST_MS = 800;
@@ -43,6 +44,8 @@ const DRAW_MS = 30;
 const SETTLED_MS = GLIDE_MS + 30;
 /** How long focus rests before a grid card's preview is fetched and drawn, unseen. */
 const READY_MS = 300;
+/** The longest a row's card waits for its picture before it opens without. */
+const PICTURE_MS = 1500;
 /** How long a preview shows its art before its trailer starts. */
 const TRAILER_MS = 1500;
 /** How long a trailer plays before the details over it fade. */
@@ -161,16 +164,22 @@ interface Opened {
   move?: Animation;
 }
 
+/** A TV's or touch screen's row, which glides to focus. A carousel's cards open once focus rests. */
+const opensAtOnce = (slide: HTMLElement) =>
+  !!slide.closest('[data-nav-self-scroll]');
+
 /**
  * Whether focus goes from one opened card to one that opens too. The widths
  * they swap leave the cards around them where the row's own glide takes them.
  */
 const swaps = (from: HTMLElement, to: EventTarget | null) => {
   const slide = slideOf(from);
+  if (!(to instanceof Element)) return false;
+  const next = to.closest<HTMLElement>('[data-previews]');
   return (
-    to instanceof Element &&
     !!slide?.hasAttribute('data-open') &&
-    !!slide.closest('[data-nav-self-scroll]') &&
+    opensAtOnce(slide) &&
+    isWarm(next?.dataset.previews) &&
     to.closest('[data-ui=media-row-item]')?.parentElement ===
       slide.parentElement &&
     !isHurried()
@@ -272,6 +281,14 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
     ];
   });
   const previews = React.useMemo<Previews>(() => {
+    const warmPicture = async ({ item, card }: Target) => {
+      const frame = frameOf(card);
+      if (!frame || !item.Id) return;
+      const width = frame.offsetWidth + growthOf(frame);
+      const src = openedArt(client, item, { maxWidth: width })[0];
+      if (src) await warmImage(src, width);
+      noteWarm(item.Id);
+    };
     const cancel = () => {
       timers.current.forEach(clearTimeout);
       timers.current = [];
@@ -300,8 +317,8 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
         const from = left;
         shut();
         pending.current = target;
-        const inPlace =
-          target.byFocus && !!slideOf(target.card) && !!frameOf(target.card);
+        const slide = target.byFocus ? slideOf(target.card) : null;
+        const inPlace = !!slide && !!frameOf(target.card);
         const show = () => {
           pending.current = null;
           if (!target.card.isConnected) return;
@@ -312,13 +329,24 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
           if (!inPlace) return;
           timers.current.push(setTimeout(() => setReady(next), DRAW_MS));
         };
-        if (inPlace) {
+        if (inPlace && opensAtOnce(slide)) {
+          const open = () => {
+            if (isWarm(target.item.Id)) return show();
+            // Its picture first, as it would open on an empty box.
+            const settle = () => {
+              if (pending.current !== target) return;
+              cancel();
+              show();
+            };
+            timers.current.push(setTimeout(settle, PICTURE_MS));
+            void warmPicture(target).then(settle, settle);
+          };
           // Keys passing by open nothing until they rest.
-          if (!isHurried()) return show();
-          timers.current.push(setTimeout(show, QUICK_MS));
+          if (!isHurried()) return open();
+          timers.current.push(setTimeout(open, QUICK_MS));
           return;
         }
-        if (target.byFocus)
+        if (target.byFocus && !inPlace)
           timers.current.push(
             setTimeout(() => setReady({ ...target, inPlace }), READY_MS)
           );
@@ -326,11 +354,14 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
           setTimeout(show, target.byFocus ? FOCUS_REST_MS : POINTER_REST_MS)
         );
       },
-      leave: cancel,
+      // An opened card's own timers go on.
+      leave: () => {
+        if (pending.current) cancel();
+      },
       blur: shut,
       drawn: warmSoon,
     };
-  }, [warmSoon]);
+  }, [client, warmSoon]);
   React.useEffect(
     () => () => {
       timers.current.forEach(clearTimeout);

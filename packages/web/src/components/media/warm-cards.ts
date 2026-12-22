@@ -15,6 +15,13 @@ const KEPT = 24;
 
 const warmed = new Set<string>();
 
+export const isWarm = (id: string | null | undefined) => !!id && warmed.has(id);
+
+export function noteWarm(id: string): void {
+  warmed.add(id);
+  if (warmed.size > KEPT) warmed.delete(warmed.values().next().value!);
+}
+
 /** The cards in rows on screen, the focused row's first, from the focused card on. */
 function cardsOnScreen(): HTMLElement[] {
   const focused = document.activeElement;
@@ -85,8 +92,7 @@ export function useWarmCards(
           // The card asks again itself as it opens.
           if (current.run !== run) return;
         }
-        warmed.add(id);
-        if (warmed.size > KEPT) warmed.delete(warmed.values().next().value!);
+        noteWarm(id);
       }
     };
     const wait = () => {
