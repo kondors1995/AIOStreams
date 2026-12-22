@@ -1,13 +1,13 @@
 import { currentHost } from '@/lib/hosts';
 import type { SourceInfo } from '@/lib/jellyfin/types';
-import { unplayableOnSamsung } from './samsung';
+import { unplayableOnSamsung, type Unplayable } from './samsung';
 import { transcodes } from './transcoding';
 
 /** Each version's verdict, as lists and their rows ask on every render. */
-const verdicts = new WeakMap<SourceInfo, string | null>();
+const verdicts = new WeakMap<SourceInfo, Unplayable | null>();
 
-/** What this TV can't decode in `source`, as a label. Only Samsung's are known; other apps' players decode it all. */
-export function unsupportedOnTv(source: SourceInfo): string | null {
+/** What this TV can't decode in `source`. Only Samsung's are known; other apps' players decode it all. */
+export function unsupportedOnTv(source: SourceInfo): Unplayable | null {
   const host = currentHost();
   // What the server converts plays, whatever the file holds.
   if (host.name !== 'tizen' || transcodes(source)) return null;

@@ -529,7 +529,8 @@ export function Versions({
                   },
                 ]),
           ];
-          const unsupported = unsupportedOnTv(source);
+          const verdict = unsupportedOnTv(source);
+          const unsupported = verdict?.label;
           return (
             <div
               key={source.Id}
@@ -581,7 +582,11 @@ export function Versions({
                       data-ui="version-unsupported"
                       className="mb-1 inline-block rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-300"
                     >
-                      <Trans>This TV can't play {unsupported}</Trans>
+                      {verdict?.sure ? (
+                        <Trans>This TV can't play {unsupported}</Trans>
+                      ) : (
+                        <Trans>May not play on this TV: {unsupported}</Trans>
+                      )}
                     </span>
                   )}
                   <span

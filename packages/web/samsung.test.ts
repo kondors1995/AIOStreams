@@ -14,7 +14,7 @@ const source = (audio: (string | undefined)[], video = {}, aiostreams = {}) =>
     aiostreams,
   }) as unknown as Parameters<typeof listedAudio>[0];
 const verdict = (...args: Parameters<typeof source>) =>
-  unplayableOnSamsung(source(...args), '5.5');
+  unplayableOnSamsung(source(...args), '5.5')?.label ?? null;
 
 test('names the audio only when no track can play', () => {
   assert.equal(verdict(['dts']), 'DTS');
@@ -44,7 +44,7 @@ test('names Dolby Vision from the file, or the release without it', () => {
 
 test('names AV1 on TVs before Tizen 6 alone', () => {
   const av1 = source(['aac'], { Codec: 'av1' });
-  assert.equal(unplayableOnSamsung(av1, '5.5'), 'AV1');
+  assert.equal(unplayableOnSamsung(av1, '5.5')?.label, 'AV1');
   assert.equal(unplayableOnSamsung(av1, '6.5'), null);
   assert.equal(unplayableOnSamsung(av1, ''), null);
 });
@@ -59,7 +59,7 @@ test("matches the player's audio to the server's, past what the player leaves ou
 
 test('judges a listed version, which has no streams, by its tags', () => {
   const listed = (aiostreams: object, tizen = '5.5') =>
-    unplayableOnSamsung({ aiostreams } as never, tizen);
+    unplayableOnSamsung({ aiostreams } as never, tizen)?.label ?? null;
   assert.equal(listed({ audioTags: ['DTS-HD MA'] }), 'DTS');
   assert.equal(listed({ audioTags: ['Atmos', 'TrueHD'] }), 'TrueHD');
   assert.equal(listed({ audioTags: ['Atmos', 'DD+', 'TrueHD'] }), null);
@@ -72,4 +72,21 @@ test('judges a listed version, which has no streams, by its tags', () => {
     'TrueHD'
   );
   assert.equal(listed({ audioTags: ['DTS'] }, '3.0'), null);
+  assert.equal(listed({ audioTags: ['DTS'] }, ''), null);
+  assert.equal(listed({ encode: 'AV1' }, '3.0'), 'AV1');
+});
+
+test('is sure of the audio only for a file that was opened', () => {
+  const sure = (audioTags: string[], mediaInfoQuality?: string) =>
+    unplayableOnSamsung(
+      source(['truehd'], {}, { audioTags, mediaInfoQuality }),
+      '5.5'
+    )?.sure;
+  assert.equal(sure(['TrueHD']), false);
+  assert.equal(sure(['TrueHD'], 'indexer'), false);
+  assert.equal(sure(['TrueHD'], 'probe'), true);
+  assert.equal(sure(['TrueHD', 'DD'], 'probe'), undefined);
+  // Another Jellyfin server, whose tracks are the file's own.
+  const jellyfin = { ...source(['dts']), aiostreams: undefined } as never;
+  assert.equal(unplayableOnSamsung(jellyfin, '5.5')?.sure, true);
 });
