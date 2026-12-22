@@ -97,12 +97,12 @@ function carryOn(
   fallbackFirst: boolean
 ): SourceInfo | undefined {
   const group = current.aiostreams?.bingeGroup;
-  // Not in one the TV can't decode, unless this one is that already.
+  // Not in one the TV surely can't decode, unless this one is that already.
   const same = group
     ? sources.find(
         (s) =>
           s.aiostreams?.bingeGroup === group &&
-          (!unsupportedOnTv(s) || !!unsupportedOnTv(current))
+          (!unsupportedOnTv(s)?.sure || !!unsupportedOnTv(current))
       )
     : undefined;
   return (

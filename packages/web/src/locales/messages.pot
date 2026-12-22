@@ -2804,6 +2804,10 @@ msgstr ""
 msgid "Maximise"
 msgstr ""
 
+#: src/features/versions/version-list.tsx
+msgid "May not play on this TV: {unsupported}"
+msgstr ""
+
 #: src/app/settings/browsing.tsx
 msgid "Medium"
 msgstr ""

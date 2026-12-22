@@ -2805,6 +2805,10 @@ msgstr "Match the video's frame rate"
 msgid "Maximise"
 msgstr "Maximise"
 
+#: src/features/versions/version-list.tsx
+msgid "May not play on this TV: {unsupported}"
+msgstr "May not play on this TV: {unsupported}"
+
 #: src/app/settings/browsing.tsx
 msgid "Medium"
 msgstr "Medium"
