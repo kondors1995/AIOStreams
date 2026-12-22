@@ -105,7 +105,7 @@ export function Artwork({
   /** How many leading sources are the item's own, `standIn` covering the rest. */
   own?: number;
   standIn?: React.ReactNode;
-  /** On screen as it is drawn, so not worth checking first. */
+  /** On screen as it is drawn, so not worth checking first, and loaded ahead as a plain image. */
   eager?: boolean;
   /** Once its picture shows, or it knows it has none. */
   onShown?: () => void;
@@ -190,7 +190,7 @@ export function Artwork({
   }
   return (
     <>
-      {canShrink && plain !== current ? (
+      {canShrink && !eager && plain !== current ? (
         <ShrunkImage
           src={current}
           early={early?.src}

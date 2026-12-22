@@ -13,14 +13,24 @@ const FRESH_MS = 5 * 60_000;
 /** Cards remembered as warm. Their pictures, about 1 MB each, fit in what the TV app keeps decoded unseen. */
 const KEPT = 24;
 
+/** Cards not to warm again, by `cardKey`, whether or not it worked. */
 const warmed = new Set<string>();
+/** Cards whose opened picture is loaded, by `cardKey`. */
+const ready = new Set<string>();
 
-export const isWarm = (id: string | null | undefined) => !!id && warmed.has(id);
-
-export function noteWarm(id: string): void {
-  warmed.add(id);
-  if (warmed.size > KEPT) warmed.delete(warmed.values().next().value!);
+function note(set: Set<string>, key: string): void {
+  // Put last, as the first is forgotten.
+  set.delete(key);
+  set.add(key);
+  if (set.size > KEPT) set.delete(set.values().next().value!);
 }
+
+/** An item can be in rows of two shapes, whose cards open to two sizes. */
+export const cardKey = (id: string, width: number) => `${id} ${width}`;
+
+export const isReady = (key: string) => ready.has(key);
+
+export const noteReady = (key: string) => note(ready, key);
 
 /** The cards in rows on screen, the focused row's first, from the focused card on. */
 function cardsOnScreen(): HTMLElement[] {
@@ -53,16 +63,18 @@ function cardsOnScreen(): HTMLElement[] {
  */
 export function useWarmCards(
   on: boolean,
+  widthOf: (card: HTMLElement) => number,
+  /** Its opened picture first. */
   picturesOf: (
     item: BaseItemDto,
-    card: HTMLElement
+    width: number
   ) => { src: string | null | undefined; width: number }[]
 ): () => void {
   const { client } = useSession();
   const queryClient = useQueryClient();
   const options = useItemOptions();
-  const latest = React.useRef({ on, options, picturesOf });
-  latest.current = { on, options, picturesOf };
+  const latest = React.useRef({ on, options, widthOf, picturesOf });
+  latest.current = { on, options, widthOf, picturesOf };
   const state = React.useRef({ timer: 0, run: 0 });
   React.useEffect(() => {
     const { current } = state;
@@ -77,24 +89,37 @@ export function useWarmCards(
     window.clearTimeout(current.timer);
     if (!latest.current.on || !tvLayout()) return;
     const start = async () => {
-      for (const card of cardsOnScreen()) {
-        const id = card.dataset.previews!;
-        if (warmed.has(id)) continue;
+      const cards = cardsOnScreen()
+        .slice(0, KEPT)
+        .map((card) => {
+          const id = card.dataset.previews!;
+          const width = latest.current.widthOf(card);
+          return { id, width, key: cardKey(id, width) };
+        });
+      // First, so that warming one of these never forgets another.
+      for (const { key } of cards) {
+        if (warmed.has(key)) note(warmed, key);
+        if (ready.has(key)) note(ready, key);
+      }
+      for (const { id, width, key } of cards) {
+        if (warmed.has(key)) continue;
         try {
           const item = await queryClient.fetchQuery({
             ...latest.current.options(id),
             staleTime: FRESH_MS,
           });
           if (current.run !== run) return;
-          for (const { src, width } of latest.current.picturesOf(item, card)) {
-            if (src) await warmImage(src, width);
+          const pictures = latest.current.picturesOf(item, width);
+          for (const [i, picture] of pictures.entries()) {
+            if (picture.src) await warmImage(picture.src, picture.width);
+            if (i === 0) noteReady(key);
             if (current.run !== run) return;
           }
         } catch {
           // The card asks again itself as it opens.
           if (current.run !== run) return;
         }
-        noteWarm(id);
+        note(warmed, key);
       }
     };
     const wait = () => {
