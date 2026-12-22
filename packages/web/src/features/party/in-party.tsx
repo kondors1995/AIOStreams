@@ -65,7 +65,7 @@ export function InParty({ state }: { state: PartyState }) {
             {state.unread > 0 && tab !== 'chat' && (
               <span
                 data-ui="party-unread"
-                className="rounded-full bg-brand-500 px-1.5 text-xs font-semibold leading-5 text-white"
+                className="rounded-full bg-brand-500 px-1.5 text-xs font-semibold leading-5 text-[color:var(--on-brand,#fff)]"
               >
                 {state.unread}
               </span>
