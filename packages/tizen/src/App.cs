@@ -83,7 +83,8 @@ class App : CoreUIApplication
             renderer.Field += (text, kind, showsKeyboard) => EcoreMainloop.PostAndWakeUp(() =>
             {
                 if (text != null && showsKeyboard) keyboard.Show(text, kind);
-                else keyboard.Close();
+                // The page tells back each letter of a search.
+                else if (text == null || !keyboard.IsLive || kind != "search") keyboard.Close();
             });
         }
         catch (Exception e)

@@ -13,8 +13,13 @@ sealed class Keyboard
     readonly Action closed;
     Window window;
     Entry field;
+    Rectangle shade;
+    SmartEvent changed, composed;
     PanelChanged panelChanged;
     bool panelShown;
+
+    /// A search takes each letter as it is typed, and its page stays in view to show what it finds.
+    public bool IsLive { get; private set; }
 
     public Keyboard(Action<string> type, Action closed)
     {
@@ -38,6 +43,11 @@ sealed class Keyboard
     public void Show(string text, string kind)
     {
         if (window == null) Make();
+        IsLive = kind == "search";
+        if (IsLive) shade.Hide();
+        else shade.Show();
+        // Off the screen, as the page's own field shows the text.
+        field.Move(260, IsLive ? -220 : 220);
         field.IsPassword = kind == "password";
         field.AutoCapital = AutoCapital.None;
         field.SetInputPanelLayout(Layout(kind));
@@ -71,14 +81,21 @@ sealed class Keyboard
     {
         window = new Window("keyboard") { Alpha = true };
         window.Resize(1920, 1080);
-        var shade = new Rectangle(window) { Color = new Color(0, 0, 0, 160) };
+        shade = new Rectangle(window) { Color = new Color(0, 0, 0, 160) };
         shade.Resize(1920, 1080);
-        shade.Show();
         field = new Entry(window) { IsSingleLine = true, Scrollable = true };
         field.SetPartColor("bg", new Color(255, 255, 255, 255));
         field.SetInputPanelReturnKeyType(InputPanelReturnKeyType.Done);
         field.Resize(1400, 110);
-        field.Move(260, 220);
+        EventHandler onText = (s, e) =>
+        {
+            if (IsLive && window.IsVisible) type(Entry.ConvertMarkupToUtf8(field.Text));
+        };
+        changed = new SmartEvent(field, "changed");
+        changed.On += onText;
+        // The TV's keyboard holds what is typed as a word to complete, which only this tells of.
+        composed = new SmartEvent(field, "preedit,changed");
+        composed.On += onText;
         EventHandler<EvasKeyEventArgs> onKey = (s, e) =>
         {
             // The TV's keyboard sends Select for Done and Cancel for Back, and OK on its letters reaches us as Return.
