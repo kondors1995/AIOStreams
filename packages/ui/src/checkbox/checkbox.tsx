@@ -25,7 +25,7 @@ export const CheckboxAnatomy = defineStyleAnatomy({
       'outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 disabled:cursor-not-allowed data-[disabled=true]:opacity-50',
       'data-[state=unchecked]:bg-white dark:data-[state=unchecked]:bg-gray-700', // Unchecked
       'data-[state=unchecked]:hover:bg-gray-100 dark:data-[state=unchecked]:hover:bg-gray-600', // Unchecked hover
-      'data-[state=checked]:bg-brand dark:data-[state=checked]:bg-brand data-[state=checked]:border-brand', // Checked
+      'data-[state=checked]:bg-brand dark:data-[state=checked]:bg-brand data-[state=checked]:border-brand data-[state=checked]:text-[color:var(--on-brand,#fff)]', // Checked
       'data-[state=indeterminate]:bg-[--muted] dark:data-[state=indeterminate]:bg-gray-700 data-[state=indeterminate]:text-white data-[state=indeterminate]:border-transparent', // Checked
       'data-[error=true]:border-red-500 data-[error=true]:dark:border-red-500 data-[error=true]:data-[state=checked]:border-red-500 data-[error=true]:dark:data-[state=checked]:border-red-500', // Error
     ],

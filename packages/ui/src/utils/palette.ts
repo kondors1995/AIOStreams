@@ -78,6 +78,8 @@ export function themeVariables(opts: {
     vars['--color-brand-default'] = rgb(accent);
     for (const [step, towards, amount] of brand)
       vars[`--color-brand-${step}`] = rgb(accent.mix(towards, amount));
+    // White as ever, save on an accent too light to read it on.
+    if (accent.brightness() > 0.7) vars['--on-brand'] = '#000000';
     vars['--brand'] = accent.mix('#ffffff', 0.35).toHex();
   }
   return vars;

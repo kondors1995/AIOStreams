@@ -66,18 +66,21 @@ export const RadioGroupAnatomy = defineStyleAnatomy({
     'UI-RadioGroup__itemContainer',
     'flex gap-2 items-center relative',
   ]),
-  itemCheckIcon: cva(['UI-RadioGroup__itemCheckIcon', 'text-white'], {
-    variants: {
-      size: {
-        sm: 'h-4 w-4',
-        md: 'h-4 w-4',
-        lg: 'h-5 w-5',
+  itemCheckIcon: cva(
+    ['UI-RadioGroup__itemCheckIcon', 'text-[color:var(--on-brand,#fff)]'],
+    {
+      variants: {
+        size: {
+          sm: 'h-4 w-4',
+          md: 'h-4 w-4',
+          lg: 'h-5 w-5',
+        },
       },
-    },
-    defaultVariants: {
-      size: 'md',
-    },
-  }),
+      defaultVariants: {
+        size: 'md',
+      },
+    }
+  ),
 });
 
 /* -------------------------------------------------------------------------------------------------

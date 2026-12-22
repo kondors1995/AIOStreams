@@ -262,7 +262,7 @@ export function ChoiceMark({
       className={cn(
         'pointer-events-none absolute z-[2] flex items-center justify-center rounded-full shadow transition-colors',
         all || mark === 'some'
-          ? 'bg-brand-500 text-white'
+          ? 'bg-brand-500 text-[color:var(--on-brand,#fff)]'
           : 'border-2 border-white/80 bg-black/40',
         className ?? 'end-2 top-2 size-6 text-lg'
       )}
