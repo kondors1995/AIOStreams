@@ -692,6 +692,9 @@ function enterAt(box: HTMLElement): HTMLElement | null {
   return [...named].find((el) => canFocus(el)) ?? null;
 }
 
+/** Where on a TV's screen a row of `data-nav-rows` comes to, inside the edge some TVs cut off. */
+const ROW_TOP = 0.06;
+
 /** How far a box must scroll to show `rect` with some room around it. */
 function shortfall(
   view: { start: number; end: number },
@@ -754,8 +757,9 @@ function shownBox(el: HTMLElement): Element {
 /**
  * Scrolls each box holding `el`, innermost first; carousels and boxes marked
  * `data-nav-self-scroll` move themselves. Inside `data-nav-box`es, the
- * outermost comes into view, at the top of a `data-nav-snap` box; inside
- * `data-nav-top`, the page goes to its top.
+ * outermost comes into view, at the top of a `data-nav-snap` box, or on a TV
+ * of the page for a row of `data-nav-rows`; inside `data-nav-top`, the page
+ * goes to its top.
  */
 function reveal(el: HTMLElement): void {
   let rect = shownBox(el).getBoundingClientRect();
@@ -802,20 +806,22 @@ function reveal(el: HTMLElement): void {
   }
   if (onBar) return;
   // A TV keeps focus off the screen's edges, where it's hard to follow from across a room.
-  const room = document.documentElement.hasAttribute('data-tv')
-    ? innerHeight / 4
-    : Math.min(96, innerHeight * 0.15);
+  const tv = document.documentElement.hasAttribute('data-tv');
+  const room = tv ? innerHeight / 4 : Math.min(96, innerHeight * 0.15);
   const page = document.documentElement;
   const [left, top] = headedTo(page);
   const [, drawn] = drift(page);
   const dy = el.closest('[data-nav-top]')
     ? -top
-    : shortfall(
-        { start: 0, end: innerHeight },
-        rect.top + drawn,
-        rect.bottom + drawn,
-        room
-      );
+    : tv && el.closest('[data-nav-rows]')
+      ? // Each row comes to one place, so the eye needn't look for it.
+        Math.round(rect.top + drawn - innerHeight * ROW_TOP)
+      : shortfall(
+          { start: 0, end: innerHeight },
+          rect.top + drawn,
+          rect.bottom + drawn,
+          room
+        );
   if (dy) glideTo(page, left, top + dy);
 }
 

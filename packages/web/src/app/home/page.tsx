@@ -211,11 +211,14 @@ export function HomePage() {
       <Hero items={heroItems} loading={heroLoading} />
       <div
         data-ui="home-rows"
+        data-nav-rows
         className={cn(
           heroItems.length || heroLoading
             ? 'relative z-[1] space-y-10 px-4 pt-2 lg:ps-0 lg:pe-10'
             : ['relative z-[1] space-y-10 px-4 lg:ps-0 lg:pe-10', PAGE_TOP],
-          noCatalogs && 'flex flex-1 flex-col'
+          noCatalogs && 'flex flex-1 flex-col',
+          // Room for the last row to come to the others' place on screen.
+          tvLayout() && !noCatalogs && 'pb-[40vh]'
         )}
       >
         {/* A card rested on grows into a preview, as the hero doesn't follow it. */}
