@@ -64,6 +64,7 @@ interface Target {
 
 interface Shown extends Target {
   inPlace: boolean;
+  opened?: Opened;
 }
 
 interface Previews {
@@ -131,34 +132,33 @@ function growthOf(frame: HTMLElement): number {
   );
 }
 
-function slideFrom(cards: HTMLElement[], lefts: number[]) {
-  cards.forEach((el, i) => {
-    const dx = lefts[i] - el.offsetLeft;
-    if (dx)
-      el.animate(
-        [{ transform: `translateX(${dx}px)` }, { transform: 'none' }],
-        { duration: GLIDE_MS, easing: 'ease-out' }
-      );
-  });
+/** Eases cards that a row laid out anew back from `dx` away. All move as far, so none is measured. */
+function slideFrom(cards: HTMLElement[], dx: number) {
+  if (!dx) return;
+  for (const el of cards)
+    el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
+      duration: GLIDE_MS,
+      easing: 'ease-out',
+    });
 }
 
-/** Scrolls a row so an opened card at its end shows whole. */
-function reveal(slide: HTMLElement) {
-  const scroller = slide.closest<HTMLElement>('[data-nav-self-scroll]');
-  if (!scroller) {
-    slide.dispatchEvent(new Event(SLIDE_RESIZE, { bubbles: true }));
-    return;
-  }
-  if (pageRtl()) return;
-  const view = scroller.getBoundingClientRect();
-  const gliding = glideShift(scroller)?.shift[0] ?? 0;
-  const over = slide.getBoundingClientRect().right - gliding + 16 - view.right;
-  if (over <= 0) return;
+/** Scrolls a row `over` px on, so that an opened card at its end shows whole. */
+function scrollOn(scroller: HTMLElement, over: number) {
   const from = scroller.scrollLeft;
   scroller.scrollLeft = from + over;
   const layer = scroller.firstElementChild;
   if (layer instanceof HTMLElement && layer.hasAttribute('data-glide-layer'))
     easeLayers(layer, 'X', scroller.scrollLeft - from);
+}
+
+/** What was measured of a card as it opened, as measuring it again costs a TV a layout. */
+interface Opened {
+  width: number;
+  grow: number;
+  radius: number;
+  /** Where its frame comes to rest on screen. */
+  left: number;
+  move?: Animation;
 }
 
 /**
@@ -182,42 +182,57 @@ const swaps = (from: HTMLElement, to: EventTarget | null) => {
  * the opened card beside it was, standing still as the row glides beneath;
  * with none there, the cards after it slide over.
  */
-function openSlide(card: HTMLElement, from: number | null) {
+function openSlide(card: HTMLElement, from: number | null): Opened | undefined {
   const slide = slideOf(card);
   const frame = frameOf(card);
   if (!slide || !frame) return;
+  // All measured before anything changes, as each change would lay the page out again.
+  const scroller = slide.closest<HTMLElement>('[data-nav-self-scroll]');
+  const gliding = (scroller && glideShift(scroller)?.shift[0]) ?? 0;
   const grow = growthOf(frame);
   const height = frame.offsetHeight;
-  const after = from === null ? following(slide) : [];
-  const lefts = after.map((el) => el.offsetLeft);
-  slide.style.flexBasis = `${slide.offsetWidth + grow}px`;
+  const slideWidth = slide.offsetWidth;
+  const { left } = frame.getBoundingClientRect();
+  const over =
+    scroller && grow && !pageRtl()
+      ? slide.getBoundingClientRect().right +
+        grow -
+        gliding +
+        16 -
+        scroller.getBoundingClientRect().right
+      : 0;
+  const opened: Opened = {
+    width: frame.offsetWidth + grow,
+    grow,
+    radius: parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0,
+    left: left - gliding - Math.max(0, over),
+  };
+  slide.style.flexBasis = `${slideWidth + grow}px`;
   slide.style.maxWidth = 'none';
   frame.style.height = `${height}px`;
   frame.style.aspectRatio = 'auto';
   slide.setAttribute('data-open', '');
-  if (grow) reveal(slide);
-  if (still()) return;
-  slideFrom(after, lefts);
-  if (from === null) return;
-  const dx = from - frame.getBoundingClientRect().left;
-  if (dx)
-    frame.animate(
-      [{ transform: `translateX(${dx}px)` }, { transform: 'none' }],
+  if (scroller && over > 0) scrollOn(scroller, over);
+  else if (!scroller && grow)
+    slide.dispatchEvent(new Event(SLIDE_RESIZE, { bubbles: true }));
+  if (still()) return opened;
+  if (from === null) slideFrom(following(slide), pageRtl() ? grow : -grow);
+  else if (from !== left)
+    opened.move = frame.animate(
+      [{ transform: `translateX(${from - left}px)` }, { transform: 'none' }],
       { duration: GLIDE_MS, easing: 'ease-out' }
     );
+  return opened;
 }
 
 /** At once, before focus moves on and its row measures where to scroll. */
-function closeSlide(card: HTMLElement, swapped = false) {
+function closeSlide({ card, opened }: Shown, swapped = false) {
   const slide = slideOf(card);
   const frame = frameOf(card);
-  if (!slide?.hasAttribute('data-open') || !frame) return;
+  if (!slide?.hasAttribute('data-open') || !frame || !opened) return;
   const layer = frame.querySelector<HTMLElement>('[data-ui=open-card]');
   if (layer) layer.style.visibility = 'hidden';
-  for (const el of [frame, layer])
-    el?.getAnimations().forEach((a) => a.cancel());
-  const after = swapped ? [] : following(slide);
-  const lefts = after.map((el) => el.offsetLeft);
+  opened.move?.cancel();
   slide.style.flexBasis = '';
   slide.style.maxWidth = '';
   frame.style.height = '';
@@ -226,7 +241,8 @@ function closeSlide(card: HTMLElement, swapped = false) {
   slide.removeAttribute('data-trailer');
   if (!slide.closest('[data-nav-self-scroll]'))
     slide.dispatchEvent(new Event(SLIDE_RESIZE, { bubbles: true }));
-  if (!still()) slideFrom(after, lefts);
+  if (!swapped && !still())
+    slideFrom(following(slide), pageRtl() ? -opened.grow : opened.grow);
 }
 
 export function CardPreviewHost({ children }: { children: React.ReactNode }) {
@@ -269,9 +285,8 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
       left = null;
       if (was?.inPlace) {
         const swapped = swaps(was.card, to);
-        if (swapped)
-          left = frameOf(was.card)?.getBoundingClientRect().left ?? null;
-        closeSlide(was.card, swapped);
+        if (swapped) left = was.opened?.left ?? null;
+        closeSlide(was, swapped);
       }
       shownRef.current = null;
       setShown(null);
@@ -290,11 +305,11 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
         const show = () => {
           pending.current = null;
           if (!target.card.isConnected) return;
-          const next = { ...target, inPlace };
+          const opened = inPlace ? openSlide(target.card, from) : undefined;
+          const next = { ...target, inPlace, opened };
           shownRef.current = next;
           setShown(next);
           if (!inPlace) return;
-          openSlide(target.card, from);
           timers.current.push(setTimeout(() => setReady(next), DRAW_MS));
         };
         if (inPlace) {
@@ -320,7 +335,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
     () => () => {
       timers.current.forEach(clearTimeout);
       const was = shownRef.current;
-      if (was?.inPlace) closeSlide(was.card);
+      if (was?.inPlace) closeSlide(was);
     },
     []
   );
@@ -366,9 +381,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
           />,
           document.body
         )}
-      {ready &&
-        frame &&
-        createPortal(<OpenCard target={ready} frame={frame} />, frame)}
+      {ready && frame && createPortal(<OpenCard {...ready} />, frame)}
     </PreviewContext.Provider>
   );
 }
@@ -655,12 +668,7 @@ function Preview({
 }
 
 /** The opened card's layer, fading in over its frame in place of the frame's own parts. */
-function OpenCard({ target, frame }: { target: Target; frame: HTMLElement }) {
-  const { item } = target;
-  const [size] = React.useState(() => ({
-    width: frame.offsetWidth,
-    radius: parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0,
-  }));
+function OpenCard({ item, card, opened }: Shown) {
   const [spot, setSpot] = React.useState<HTMLDivElement | null>(null);
   const trailer = useCardTrailer(true);
   const [settled, setSettled] = React.useState(false);
@@ -669,8 +677,8 @@ function OpenCard({ target, frame }: { target: Target; frame: HTMLElement }) {
     return () => clearTimeout(timer);
   }, []);
   React.useEffect(() => {
-    slideOf(target.card)?.toggleAttribute('data-trailer', trailer.playing);
-  }, [target.card, trailer.playing]);
+    slideOf(card)?.toggleAttribute('data-trailer', trailer.playing);
+  }, [card, trailer.playing]);
   return (
     <div
       ref={setSpot}
@@ -681,14 +689,14 @@ function OpenCard({ target, frame }: { target: Target; frame: HTMLElement }) {
         listed={item}
         trailer={trailer.playing}
         fill
-        width={size.width}
+        width={opened?.width}
         details={settled}
       />
       {trailer.started && spot && (
         <TrailerPreview
           item={item}
           spot={spot}
-          radius={size.radius}
+          radius={opened?.radius ?? 0}
           onShown={trailer.setPlaying}
           onEnded={trailer.stop}
         />
