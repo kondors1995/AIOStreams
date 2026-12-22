@@ -41,7 +41,7 @@ import { href, itemPath, navigate, to } from '@/lib/paths';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { PageBody } from '@/components/shell/page';
 import { MixedGrid } from '@/components/media/mixed-grid';
-import { CardPreviewHost } from '@/components/media/card-preview';
+import { CardPreviewHost, previewed } from '@/components/media/card-preview';
 import { ChannelCard } from '@/features/live-tv/channel-card';
 import { BATCH } from '@/features/live-tv/channel-list';
 import { MediaRow } from '@/components/media/media-row';
@@ -463,6 +463,7 @@ function ResultRow({
       id={id}
       title={title}
       shape={landscape ? 'wide' : 'poster'}
+      details={!items.length || items.some(previewed) ? 'full' : undefined}
       loading={loading}
     >
       {items.map((item) => (

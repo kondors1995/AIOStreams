@@ -43,6 +43,7 @@ export function NativeRow({
   onEnd,
   onView,
   cardsKey,
+  below,
   children,
 }: {
   restoreKey: string | undefined;
@@ -51,6 +52,8 @@ export function NativeRow({
   /** Told the first and last card in view as the row scrolls. */
   onView: (first: number, last: number, withMargin: boolean) => void;
   cardsKey: string;
+  /** The room an opened card's details take under its picture, over its caption and into the gap to the next row. */
+  below?: string;
   children: React.ReactNode;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -132,6 +135,14 @@ export function NativeRow({
     <div
       ref={ref}
       data-nav-self-scroll
+      style={
+        below
+          ? {
+              paddingBottom: `max(0.375rem, ${below} - var(--poster-text))`,
+              marginBottom: '-1.5rem',
+            }
+          : undefined
+      }
       className={cn(
         CarouselAnatomy.content(),
         // Room for a focused card's ring, which the scroller clips; the row pads its start.

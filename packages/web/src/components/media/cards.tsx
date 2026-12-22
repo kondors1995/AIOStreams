@@ -436,7 +436,7 @@ export function PosterCard(props: PosterCardProps) {
       href={href}
       title={showTitle ? undefined : title}
       data-focus="own"
-      className={cn('group/poster block space-y-2', props.className)}
+      className={cn('group/poster relative block space-y-2', props.className)}
       {...(animated && {
         onPointerEnter: () => setActive(true),
         onPointerLeave: () => setActive(false),

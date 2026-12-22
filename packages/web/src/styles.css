@@ -395,6 +395,32 @@ html[data-pointer-focus] :focus-visible [data-focus-frame] {
 [data-ui='media-row-item'][data-open] [data-focus-frame] {
   animation: none;
 }
+/* Its details are where its caption was. */
+[data-ui='media-row-item'][data-details]
+  :is([data-ui='poster-card-text'], [data-ui='wide-card-text']) {
+  visibility: hidden;
+}
+/* As tall without a year, as its row makes room by its caption's height. */
+[data-tv] [data-ui='media-row'] [data-ui='poster-card-text'] {
+  min-height: calc(var(--poster-text) - 0.5rem);
+}
+/* Card captions a TV's viewer can read from across a room. */
+[data-tv] {
+  --wide-text: 3.5rem;
+}
+[data-tv]
+  :is(
+    [data-ui='poster-card-title'],
+    [data-ui='poster-card-subtitle'],
+    [data-ui='wide-card-subtitle'],
+    [data-ui='wide-card-meta']
+  ) {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+[data-tv] [data-ui='wide-card-meta'] {
+  padding-top: 0;
+}
 [data-previewed] [data-focus-frame] {
   outline-color: transparent !important;
 }

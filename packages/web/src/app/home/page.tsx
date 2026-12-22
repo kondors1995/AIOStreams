@@ -255,6 +255,7 @@ function EpisodeRow({
       id={id}
       title={title}
       shape="wide"
+      details="brief"
       loading={loading}
       action={action}
     >
@@ -297,6 +298,7 @@ function UpcomingRow() {
       id="upcoming"
       title={t`Upcoming`}
       shape="wide"
+      details="full"
       loading={upcoming.isLoading}
       action={
         <Button

@@ -31,6 +31,7 @@ import { Artwork, ProgressBar } from './cards';
 import { CachedImage } from '@/components/cached-image';
 import { Scores, scoresOf } from './scores';
 import { TrailerPreview, useTrailersOn } from '@/features/trailers/preview';
+import { wholeSentences } from '@/lib/whole-sentences';
 import { useLatest } from '@/hooks/use-latest';
 import { warmImage } from '@/lib/cache/images';
 import { cardKey, isReady, noteReady, useWarmCards } from './warm-cards';
@@ -56,7 +57,7 @@ const SLIDING = 8;
 const OPEN_MS = 400;
 const EASE = 'cubic-bezier(0.3, 0, 0.2, 1)';
 // A collection's card already shows all it has.
-const previewed = ({ Type }: BaseItemDto) =>
+export const previewed = ({ Type }: BaseItemDto) =>
   Type === 'Movie' || Type === 'Series' || Type === 'Episode';
 
 interface Target {
@@ -81,6 +82,10 @@ interface Previews {
 }
 
 const PreviewContext = React.createContext<Previews | null>(null);
+
+/** Whether a row's opened card tells about itself beneath its picture, which the row leaves room for. */
+export const useDetailsBelow = () =>
+  !!React.useContext(PreviewContext) && tvLayout();
 
 export function useCardPreview(item: BaseItemDto) {
   const previews = React.useContext(PreviewContext);
@@ -169,6 +174,7 @@ interface Opened {
   width: number;
   grow: number;
   radius: number;
+  height: number;
   /** Where its frame comes to rest on screen. */
   left: number;
   move?: Animation;
@@ -223,6 +229,7 @@ function openSlide(card: HTMLElement, from: number | null): Opened | undefined {
   const opened: Opened = {
     width: frame.offsetWidth + grow,
     grow,
+    height,
     radius: parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0,
     left: left - gliding - Math.max(0, over),
   };
@@ -249,8 +256,10 @@ function closeSlide({ card, opened }: Shown, swapped = false) {
   const slide = slideOf(card);
   const frame = frameOf(card);
   if (!slide?.hasAttribute('data-open') || !frame || !opened) return;
-  const layer = frame.querySelector<HTMLElement>('[data-ui=open-card]');
-  if (layer) layer.style.visibility = 'hidden';
+  for (const layer of slide.querySelectorAll<HTMLElement>(
+    '[data-ui=open-card], [data-ui=open-card-details]'
+  ))
+    layer.style.visibility = 'hidden';
   opened.move?.cancel();
   slide.style.flexBasis = '';
   slide.style.maxWidth = '';
@@ -258,6 +267,7 @@ function closeSlide({ card, opened }: Shown, swapped = false) {
   frame.style.aspectRatio = '';
   slide.removeAttribute('data-open');
   slide.removeAttribute('data-trailer');
+  slide.removeAttribute('data-details');
   if (!slide.closest('[data-nav-self-scroll]'))
     slide.dispatchEvent(new Event(SLIDE_RESIZE, { bubbles: true }));
   if (!swapped && !still())
@@ -715,6 +725,11 @@ function OpenCard({ item, card, opened }: Shown) {
   React.useEffect(() => {
     slideOf(card)?.toggleAttribute('data-trailer', trailer.playing);
   }, [card, trailer.playing]);
+  const below = tvLayout() ? frameOf(card)?.parentElement : null;
+  React.useLayoutEffect(() => {
+    // In place of its caption.
+    if (below) slideOf(card)?.setAttribute('data-details', '');
+  }, [below, card]);
   return (
     <div
       ref={setSpot}
@@ -727,7 +742,18 @@ function OpenCard({ item, card, opened }: Shown) {
         fill
         width={opened?.width}
         details={settled}
+        below={!!below}
       />
+      {below &&
+        createPortal(
+          <DetailsBelow
+            listed={item}
+            top={opened?.height ?? 0}
+            width={opened?.width ?? 0}
+            brief={!!card.closest('[data-brief]')}
+          />,
+          below
+        )}
       {trailer.started && spot && (
         <TrailerPreview
           item={item}
@@ -741,41 +767,20 @@ function OpenCard({ item, card, opened }: Shown) {
   );
 }
 
-function PreviewBody({
-  listed,
-  trailer = false,
-  fill = false,
-  width,
-  details = true,
-}: {
-  listed: BaseItemDto;
-  /** Its trailer plays beneath: the art gives way, and the details soon after. */
-  trailer?: boolean;
-  fill?: boolean;
-  /** Known ahead, so that its art needn't wait to be measured. */
-  width?: number;
-  /** False while only its art shows. */
-  details?: boolean;
-}) {
-  const { client } = useSession();
-  // A row's items leave out the overview and genres, but hold the latest watch state.
-  const item = {
-    ...(useItem(listed.Id ?? '').data ?? listed),
-    UserData: listed.UserData,
-  };
-  const [quiet, setQuiet] = React.useState(false);
-  React.useEffect(() => {
-    if (!trailer) return setQuiet(false);
-    const timer = setTimeout(() => setQuiet(true), DETAILS_MS);
-    return () => clearTimeout(timer);
-  }, [trailer]);
-  const logo = logoUrl(client, item, { maxWidth: LOGO_WIDTH });
-  const [failedLogo, setFailedLogo] = React.useState<string>();
+/** A row's items leave out the overview and genres, but hold the latest watch state. */
+function usePreviewed(listed: BaseItemDto): BaseItemDto {
+  const { data } = useItem(listed.Id ?? '');
+  return { ...(data ?? listed), UserData: listed.UserData };
+}
+
+const genresOf = (item: BaseItemDto, most: number) =>
+  item.Type === 'Episode' ? '' : (item.Genres ?? []).slice(0, most).join(' · ');
+
+function metaOf(item: BaseItemDto): [string, React.ReactNode][] {
   const episode = item.Type === 'Episode';
   // A show's progress and running time aren't one video's.
   const series = item.Type === 'Series';
-  const progress = progressOf(item);
-  const leftMs = progress && !series ? remainingMs(item) : 0;
+  const leftMs = progressOf(item) && !series ? remainingMs(item) : 0;
   const left = leftMs ? duration(leftMs) : '';
   const runtime = series ? '' : duration(ticksToMs(item.RunTimeTicks));
   const parts: [string, React.ReactNode][] = [
@@ -785,8 +790,108 @@ function PreviewBody({
     ['length', left ? t`${left} left` : runtime],
     ['rating', item.OfficialRating],
   ];
-  const meta = parts.filter(([, part]) => part);
-  const genres = episode ? '' : (item.Genres ?? []).slice(0, 3).join(' · ');
+  return parts.filter(([, part]) => part);
+}
+
+function MetaParts({ parts }: { parts: [string, React.ReactNode][] }) {
+  return parts.map(([name, part], i) => (
+    <React.Fragment key={name}>
+      {i > 0 && (
+        <span data-ui="meta-separator" className="text-gray-500">
+          •
+        </span>
+      )}
+      <span data-name={name}>{part}</span>
+    </React.Fragment>
+  ));
+}
+
+/** What four lines of an overview hold, for each pixel of their width. */
+const CHARS_PER_PX = 0.45;
+
+/** An opened card's details on a TV: off its picture, at a size read from a sofa. */
+function DetailsBelow({
+  listed,
+  top,
+  width,
+  brief,
+}: {
+  listed: BaseItemDto;
+  top: number;
+  width: number;
+  brief: boolean;
+}) {
+  const item = usePreviewed(listed);
+  const episode = item.Type === 'Episode';
+  const meta = metaOf(item);
+  const genres = genresOf(item, 2);
+  if (genres) meta.push(['genres', genres]);
+  return (
+    <div
+      data-ui="open-card-details"
+      style={{ top }}
+      className="pointer-events-none absolute inset-x-0 space-y-0.5 px-0.5 text-base leading-6 text-gray-300 duration-100 animate-in fade-in-0 motion-reduce:animate-none"
+    >
+      {episode && (
+        <p
+          data-ui="card-preview-episode"
+          className="truncate font-semibold text-white"
+        >
+          {itemSubtitle(item)}
+        </p>
+      )}
+      <div
+        data-ui="card-preview-meta"
+        // Only the genres, its last part, give way.
+        className="flex h-6 items-center gap-x-2 overflow-hidden whitespace-nowrap [&>[data-name=genres]]:shrink [&>[data-name=genres]]:truncate [&>span]:shrink-0"
+      >
+        <MetaParts parts={meta} />
+      </div>
+      {item.Overview && !brief && (
+        <p
+          data-ui="card-preview-overview"
+          className="line-clamp-4 text-gray-300"
+        >
+          {wholeSentences(item.Overview, width * CHARS_PER_PX)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PreviewBody({
+  listed,
+  trailer = false,
+  fill = false,
+  width,
+  details = true,
+  below = false,
+}: {
+  listed: BaseItemDto;
+  /** Its trailer plays beneath: the art gives way, and the details soon after. */
+  trailer?: boolean;
+  fill?: boolean;
+  /** Known ahead, so that its art needn't wait to be measured. */
+  width?: number;
+  /** False while only its art shows. */
+  details?: boolean;
+  /** Its text is beneath it, so its picture has only the title. */
+  below?: boolean;
+}) {
+  const { client } = useSession();
+  const item = usePreviewed(listed);
+  const [quiet, setQuiet] = React.useState(false);
+  React.useEffect(() => {
+    if (!trailer) return setQuiet(false);
+    const timer = setTimeout(() => setQuiet(true), DETAILS_MS);
+    return () => clearTimeout(timer);
+  }, [trailer]);
+  const logo = logoUrl(client, item, { maxWidth: LOGO_WIDTH });
+  const [failedLogo, setFailedLogo] = React.useState<string>();
+  const episode = item.Type === 'Episode';
+  const progress = progressOf(item);
+  const meta = below ? [] : metaOf(item);
+  const genres = below ? '' : genresOf(item, 3);
   const fade = 'transition-opacity duration-500';
 
   return (
@@ -812,7 +917,14 @@ function PreviewBody({
           )}
         >
           {/* Past the box's clip: at a fractional size the shade can stop a row short. */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/0" />
+          <div
+            className={cn(
+              'absolute inset-0 bg-gradient-to-t',
+              below
+                ? 'from-black/70 to-black/0 to-50%'
+                : 'from-black/95 via-black/55 to-black/0'
+            )}
+          />
           <div className="absolute inset-x-0 bottom-0 space-y-1.5 px-4 pb-4">
             {logo && failedLogo !== logo ? (
               <CachedImage
@@ -830,7 +942,7 @@ function PreviewBody({
                 {itemTitle(item)}
               </p>
             )}
-            {episode && (
+            {episode && !below && (
               <p
                 data-ui="card-preview-episode"
                 className="line-clamp-1 text-sm font-semibold"
@@ -843,16 +955,7 @@ function PreviewBody({
                 data-ui="card-preview-meta"
                 className="flex flex-wrap items-center gap-x-2 text-xs text-gray-300"
               >
-                {meta.map(([name, part], i) => (
-                  <React.Fragment key={name}>
-                    {i > 0 && (
-                      <span data-ui="meta-separator" className="text-gray-500">
-                        •
-                      </span>
-                    )}
-                    <span data-name={name}>{part}</span>
-                  </React.Fragment>
-                ))}
+                <MetaParts parts={meta} />
               </div>
             )}
             {genres && (
@@ -863,7 +966,7 @@ function PreviewBody({
                 {genres}
               </p>
             )}
-            {item.Overview && (
+            {item.Overview && !below && (
               <p
                 data-ui="card-preview-overview"
                 className="line-clamp-2 text-xs text-gray-300"
