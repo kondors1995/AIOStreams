@@ -1014,8 +1014,8 @@ function Player({
   );
   const { started } = player.state;
   React.useEffect(() => {
-    if (started) noteStarted(item.Id!);
-  }, [started, item.Id]);
+    if (started) noteStarted(item.Id!, source);
+  }, [started, item.Id, source]);
   const segments = useShownSegments(
     item,
     useSegments(item.Id!).data?.Items,

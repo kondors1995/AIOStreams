@@ -12,7 +12,7 @@ const STALL_MS = 15_000;
 
 /** Versions that failed for this title, until one plays. */
 const failed = new Map<string, Set<string>>();
-/** Every one that has failed, kept so that starting over from the top of the list ends. */
+/** Every one whose last try failed, kept so that starting over from the top of the list ends. */
 const everFailed = new Map<string, Set<string>>();
 
 export function noteFailed(itemId: string, source: SourceInfo): void {
@@ -20,8 +20,9 @@ export function noteFailed(itemId: string, source: SourceInfo): void {
     map.set(itemId, (map.get(itemId) ?? new Set()).add(source.Id!));
 }
 
-export function noteStarted(itemId: string): void {
+export function noteStarted(itemId: string, source: SourceInfo): void {
   failed.delete(itemId);
+  everFailed.get(itemId)?.delete(source.Id!);
 }
 
 /**
