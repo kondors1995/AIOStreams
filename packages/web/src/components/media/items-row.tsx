@@ -7,6 +7,7 @@ import { itemSubtitle, progressOf } from '@/lib/format';
 import { href, itemPath } from '@/lib/paths';
 import { useNear } from '@/hooks/use-in-view';
 import { Anchor } from '@/components/anchor';
+import { previewed } from './card-preview';
 import { MediaRow } from './media-row';
 import { PosterCard } from './cards';
 import { ItemMenu } from './item-menu';
@@ -105,6 +106,7 @@ export function ItemsRow({
       loading={!near || (!pages.data && !pages.isError)}
       waiting={!near}
       loadingMore={isFetchingNextPage}
+      details={!items.length || items.some(previewed) ? 'full' : undefined}
       onEndReached={more}
     >
       {cards}

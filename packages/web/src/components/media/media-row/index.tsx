@@ -3,6 +3,7 @@ import { useRouter } from '@tanstack/react-router';
 import { mergeRefs } from '@aiostreams/ui/core/utils';
 import { tvLayout, useTouchScreen } from '@/lib/device';
 import { settings, useSetting, type PosterLine } from '@/lib/settings';
+import { useDetailsBelow } from '../card-preview';
 import { CarouselRow, RowNav } from './carousel';
 import { LoadingCard, useHeld } from './loading';
 import { NativeRow } from './native';
@@ -12,10 +13,14 @@ import { useWindow, within } from './window';
 
 const RUSHED_CARDS = 2;
 
-/** A poster caption's height, which a `--row-card-h` cap leaves room for. */
+/** A poster caption's height, which a `--row-card-h` cap leaves room for. A TV's lines are larger (styles.css). */
 const posterText = (lines: PosterLine[]) =>
   // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS
-  `calc(${lines.length ? '0.5rem' : '0rem'}${lines.includes('title') ? ' + 1.25rem' : ''}${lines.includes('year') ? ' + 1rem' : ''})`;
+  `calc(${lines.length ? '0.5rem' : '0rem'}${lines.includes('title') ? ` + ${tvLayout() ? 1.5 : 1.25}rem` : ''}${lines.includes('year') ? ` + ${tvLayout() ? 1.5 : 1}rem` : ''})`;
+
+/** An opened card's details, four lines of its overview with them; an episode's name takes a line more. */
+const DETAILS_HEIGHT = { poster: '8.5rem', square: '8.5rem', wide: '10rem' };
+const BRIEF_HEIGHT = '5rem';
 
 /** Per history entry, so a fresh visit to the page starts the row over. */
 function useEntryKey(id: string | undefined) {
@@ -39,6 +44,7 @@ export function MediaRow({
   loadingMore,
   onEndReached,
   startIndex,
+  details,
   action,
   rowRef,
   children,
@@ -57,6 +63,8 @@ export function MediaRow({
   onEndReached?: () => void;
   /** Read once, so the row stays put as its items change. */
   startIndex?: number;
+  /** What its cards tell about themselves as they open, if they do; `brief` leaves out the overview. */
+  details?: 'full' | 'brief';
   action?: React.ReactNode;
   rowRef?: React.Ref<HTMLElement>;
   children?: React.ReactNode;
@@ -77,6 +85,7 @@ export function MediaRow({
   const [held, setHeld] = useHeld(section, loading, items, start);
   // A finger scrolls a plain scroller on the compositor; Embla is for a mouse to drag.
   const touch = useTouchScreen();
+  const detailsBelow = useDetailsBelow();
   // Focus would be lost with the row it is on.
   if (empty && !held) return null;
   const native = tvLayout() || touch;
@@ -142,6 +151,7 @@ export function MediaRow({
       data-ui="media-row"
       data-row={id}
       data-shape={shape}
+      data-brief={details === 'brief' || undefined}
       data-nav-group
       data-nav-box
       data-nav-resume
@@ -156,6 +166,13 @@ export function MediaRow({
             onEnd={onEndReached}
             onView={onView}
             cardsKey={`${cards.length} ${drawn} ${rushed}`}
+            below={
+              !detailsBelow || !details
+                ? undefined
+                : details === 'brief'
+                  ? BRIEF_HEIGHT
+                  : DETAILS_HEIGHT[shape]
+            }
           >
             {cards}
           </NativeRow>
