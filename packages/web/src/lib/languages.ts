@@ -102,6 +102,25 @@ export function otherRegion(
   return base(code) === base(tag);
 }
 
+/**
+ * The language of a track, by its name where that starts with another than the
+ * file's tag says: a dub is at times tagged as the original it was added to.
+ */
+export function spokenLanguage(
+  title: string | undefined,
+  tag: string | undefined
+): string | undefined {
+  const words = title?.trim().toLowerCase() ?? '';
+  const named = LANGUAGES.filter(
+    ({ name }) =>
+      words.startsWith(name.toLowerCase()) &&
+      !/^\p{L}/u.test(words.slice(name.length))
+  ).sort((a, b) => b.name.length - a.name.length)[0];
+  if (!named || sameLanguage(named.code, tag) || otherRegion(named.code, tag))
+    return tag;
+  return named.code;
+}
+
 /** The first of `items` in the earliest of `codes` that any is in. */
 export function firstInLanguages<T>(
   codes: string[],
