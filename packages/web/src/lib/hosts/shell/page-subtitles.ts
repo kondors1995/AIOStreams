@@ -22,6 +22,7 @@ import type {
 } from '@/lib/playback/engine';
 import { ownTrackLabel } from '@/lib/playback/controller';
 import { listedAudio } from '@/lib/playback/samsung';
+import { spokenLanguage } from '@/lib/languages';
 import { appBridge, appLog, type ShellMessage } from './bridge';
 import { appPicture } from './picture';
 
@@ -61,7 +62,10 @@ export const withPageSubtitles =
       return audio.map((t, i) => {
         const title = t.title || streams[i]?.Title || undefined;
         const known = t.lang && t.lang !== 'und';
-        const lang = (known ? t.lang : streams[i]?.Language) || t.lang;
+        const lang = spokenLanguage(
+          title,
+          (known ? t.lang : streams[i]?.Language) || t.lang
+        );
         return { ...t, title, lang, label: ownTrackLabel(title, lang, i + 1) };
       });
     };

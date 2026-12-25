@@ -26,7 +26,9 @@ const codecOf = (stream: MediaStream) => stream.Codec?.toLowerCase() ?? '';
 const tagList = (tags: unknown) =>
   ([] as unknown[]).concat(tags ?? []).map(String);
 
-const inFile = (source: SourceInfo) =>
+type Streams = Pick<SourceInfo, 'MediaStreams'>;
+
+const inFile = (source: Streams) =>
   (source.MediaStreams ?? []).filter(
     (s) => s.Type === 'Audio' && s.DeliveryMethod !== 'External'
   );
@@ -94,7 +96,7 @@ export function unplayableOnSamsung(
  * keep the file's order, but the player leaves out what it can't decode; where
  * the lists still differ in length, a place may not be the same track.
  */
-export function listedAudio(source: SourceInfo, count: number): MediaStream[] {
+export function listedAudio(source: Streams, count: number): MediaStream[] {
   const all = inFile(source);
   if (all.length === count) return all;
   const decoded = all.filter((s) => !NO_AUDIO[codecOf(s)]);

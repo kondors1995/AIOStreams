@@ -14,6 +14,7 @@ import {
 } from '@/lib/subtitles/tracks';
 import type { PlayerController, Track } from './controller';
 import { audioTypes, betterAudioFor } from './audio-tracks';
+import { listedAudio } from './samsung';
 import { audioCodes } from './track-picks';
 import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
 
@@ -124,14 +125,22 @@ export function withRememberedPick(
 }
 
 /** The audio language the version plays with the user's settings alone. */
-function settingsAudio(prefs: PlaybackPrefs, source: SourceInfo) {
-  const tracks = (source.MediaStreams ?? [])
-    .filter((s) => s.Type === 'Audio')
-    .map((s) => ({
-      lang: s.Language ?? undefined,
-      title: s.Title ?? undefined,
-      default: !!s.IsDefault,
-    }));
+function settingsAudio(
+  prefs: PlaybackPrefs,
+  source: SourceInfo,
+  playerTracks: Track[]
+) {
+  // In the player's languages, as a TV app goes by a track's name over its tag.
+  const listed = listedAudio(source, playerTracks.length);
+  const tracks = (
+    listed.length
+      ? listed
+      : (source.MediaStreams ?? []).filter((s) => s.Type === 'Audio')
+  ).map((s, i) => ({
+    lang: (listed.length && langOf(playerTracks[i])) || s.Language || undefined,
+    title: s.Title ?? undefined,
+    default: !!s.IsDefault,
+  }));
   const codes = audioCodes(prefs, source);
   const first = firstInLanguages(codes, tracks, (t) => t.lang) ?? tracks[0];
   if (!first) return undefined;
@@ -196,7 +205,10 @@ export function useRememberPicks(
       const lang = langOf(player.audioTracks.find((t) => t.id === id));
       if (!lang || prefs.RememberAudioSelections === false) return;
       save(ownerId, {
-        audio: lang === settingsAudio(prefs, source) ? undefined : lang,
+        audio:
+          lang === settingsAudio(prefs, source, player.audioTracks)
+            ? undefined
+            : lang,
       });
     },
     setSubtitle: (id) => {
