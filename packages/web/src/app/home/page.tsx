@@ -200,6 +200,7 @@ export function HomePage() {
       >
         <div
           data-ui="home-rows"
+          data-nav-start
           className="space-y-10 px-4 pb-16 pt-8 lg:ps-0 lg:pe-10"
         >
           {rows}
@@ -212,6 +213,7 @@ export function HomePage() {
       <div
         data-ui="home-rows"
         data-nav-rows
+        data-nav-start
         className={cn(
           heroItems.length || heroLoading
             ? 'relative z-[1] space-y-10 px-4 pt-2 lg:ps-0 lg:pe-10'
@@ -260,7 +262,8 @@ function EpisodeRow({
       action={action}
     >
       {items?.map((item) => {
-        const left = remainingMs(item);
+        const progress = progressOf(item);
+        const left = progress ? duration(remainingMs(item)) : '';
         return (
           <ItemMenu key={item.Id} item={item} offerDrop={nextUp.has(item.Id!)}>
             <WideCard
@@ -274,10 +277,8 @@ function EpisodeRow({
               }
               title={itemTitle(item)}
               subtitle={itemSubtitle(item)}
-              meta={
-                left && progressOf(item) ? `${duration(left)} left` : undefined
-              }
-              progress={progressOf(item)}
+              meta={left ? t`${left} left` : undefined}
+              progress={progress}
             />
           </ItemMenu>
         );

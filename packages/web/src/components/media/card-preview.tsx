@@ -11,6 +11,7 @@ import { currentHost } from '@/lib/hosts';
 import { settings, useSetting } from '@/lib/settings';
 import { pageRtl } from '@/lib/direction';
 import { easeLayers, GLIDE_MS, glideShift } from '@/lib/input/glide';
+import { inOverlay } from '@/lib/input/focus';
 import { isHurried, QUICK_MS } from '@/lib/input/pace';
 import {
   backdropUrls,
@@ -286,6 +287,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = React.useState<Shown | null>(null);
   const pending = React.useRef<Target | null>(null);
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
+  const held = React.useRef<(() => void) | null>(null);
   const { client } = useSession();
   const warmSoon = useWarmCards(on, openedWidth, (item, width) => [
     { src: openedArt(client, item, { maxWidth: width })[0], width },
@@ -305,6 +307,10 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
       await warmImage(src, width, loading.signal);
       noteReady(cardKey(item.Id, width));
     };
+    const release = () => {
+      held.current?.();
+      held.current = null;
+    };
     const cancel = () => {
       loading?.abort();
       timers.current.forEach(clearTimeout);
@@ -314,6 +320,7 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
     // Where the opened card was that a row's next one opens in place of, as focus passes between them.
     let left: number | null = null;
     const shut = (to: EventTarget | null = null) => {
+      release();
       cancel();
       const was = shownRef.current;
       left = null;
@@ -325,6 +332,17 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
       shownRef.current = null;
       setShown(null);
       setReady(null);
+    };
+    // A menu or dialog opened from an opened card gives focus back to it.
+    const hold = (card: HTMLElement) => {
+      release();
+      const land = (e: FocusEvent) => {
+        const to = e.target as Element;
+        if (card.contains(to)) release();
+        else if (!inOverlay(to)) shut(to);
+      };
+      document.addEventListener('focusin', land);
+      held.current = () => document.removeEventListener('focusin', land);
     };
     return {
       rest(target) {
@@ -346,16 +364,16 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
           if (!inPlace) return;
           timers.current.push(setTimeout(() => setReady(next), DRAW_MS));
         };
-        if (inPlace && opensAtOnce(slide)) {
-          const open = () => {
-            if (pictureReady(target.card)) return show();
-            // Its picture first, as it would open on an empty box.
-            const settle = () => {
-              if (pending.current === target) show();
-            };
-            timers.current.push(setTimeout(settle, PICTURE_MS));
-            void loadPicture(target).then(settle, settle);
+        const open = () => {
+          if (pictureReady(target.card)) return show();
+          // Its picture first, as it would open on an empty box.
+          const settle = () => {
+            if (pending.current === target) show();
           };
+          timers.current.push(setTimeout(settle, PICTURE_MS));
+          void loadPicture(target).then(settle, settle);
+        };
+        if (inPlace && opensAtOnce(slide)) {
           // Keys passing by open nothing until they rest.
           if (!isHurried()) return open();
           timers.current.push(setTimeout(open, QUICK_MS));
@@ -366,19 +384,28 @@ export function CardPreviewHost({ children }: { children: React.ReactNode }) {
             setTimeout(() => setReady({ ...target, inPlace }), READY_MS)
           );
         timers.current.push(
-          setTimeout(show, target.byFocus ? FOCUS_REST_MS : POINTER_REST_MS)
+          setTimeout(
+            inPlace ? open : show,
+            target.byFocus ? FOCUS_REST_MS : POINTER_REST_MS
+          )
         );
       },
       // A row moving to focus also takes cards from under a still pointer.
       leave: () => {
         if (pending.current && !pending.current.byFocus) cancel();
       },
-      blur: shut,
+      blur(to) {
+        const was = shownRef.current;
+        if (was?.inPlace && to instanceof Element && inOverlay(to))
+          hold(was.card);
+        else shut(to);
+      },
       drawn: warmSoon,
     };
   }, [client, warmSoon]);
   React.useEffect(
     () => () => {
+      held.current?.();
       timers.current.forEach(clearTimeout);
       const was = shownRef.current;
       if (was?.inPlace) closeSlide(was);

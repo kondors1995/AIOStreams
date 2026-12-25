@@ -17,6 +17,7 @@ import { tvLayout } from '@/lib/device';
 import { settings, useSetting } from '@/lib/settings';
 import { CachedImage } from '@/components/cached-image';
 import { Anchor } from '@/components/anchor';
+import { useLatest } from '@/hooks/use-latest';
 
 type Sources = string | string[] | null;
 
@@ -96,6 +97,7 @@ export function Artwork({
   own,
   standIn,
   eager = false,
+  onShown,
 }: {
   src: ArtworkSource;
   alt: string;
@@ -105,6 +107,8 @@ export function Artwork({
   standIn?: React.ReactNode;
   /** On screen as it is drawn, so not worth checking first, and loaded ahead as a plain image. */
   eager?: boolean;
+  /** Once its picture shows, or it knows it has none. */
+  onShown?: () => void;
 }) {
   const [box, measure] = useBox();
   const resolved =
@@ -131,18 +135,28 @@ export function Artwork({
   const [loadedKey, setLoadedKey] = React.useState(
     () => early?.key ?? (first && wasShown(first) ? artworkKey(first) : null)
   );
+  // Drawn here, rather than shown before at another size.
+  const [readyKey, setReadyKey] = React.useState(() => early?.key ?? null);
   // Loaded out of sight, it shows at once: a fade nobody sees still costs frames.
   const [unseen, setUnseen] = React.useState(false);
   const [plain, setPlain] = React.useState<string | null>(null);
   const current = sources[attempt];
   const currentKey = current && artworkKey(current);
   const loaded = currentKey ? loadedKey === currentKey : !!early;
+  const settled =
+    (currentKey ? readyKey === currentKey : !!early) ||
+    (resolved !== undefined && !current);
+  const shown = useLatest(onShown);
+  React.useEffect(() => {
+    if (settled) shown.current?.();
+  }, [settled, shown]);
   const onLoad = (el: Element | null) => {
     if (!current || !currentKey) return;
     markShown(current);
     const show = (seen: boolean) => {
       setUnseen(!seen);
       setLoadedKey(currentKey);
+      setReadyKey(currentKey);
     };
     if (el) onScreenSoon(el, show);
     else show(true);
@@ -482,7 +496,7 @@ export function PosterCard(props: PosterCardProps) {
               className="truncate text-sm font-medium"
               title={title}
             >
-              {title}
+              <bdi>{title}</bdi>
             </p>
           )}
           {showSubtitle && (
@@ -586,7 +600,7 @@ export function WideCard(props: WideCardProps) {
             className="truncate font-semibold"
             title={title}
           >
-            {title}
+            <bdi>{title}</bdi>
           </p>
           {subtitle && (
             <p
