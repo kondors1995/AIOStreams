@@ -57,8 +57,11 @@ function useBox() {
       const width = entry.contentRect.width;
       const device = deviceSize(entry);
       if (!width || !device.width || !device.height) return;
+      const open = !!entry.target.closest('[data-open]');
       setBox((prev) => {
         if (!prev) return { width, device };
+        // An opened card's own picture covers this one, which needn't load larger.
+        if (open) return prev;
         // Small changes are left to CSS scaling rather than redrawn.
         const same =
           near(prev.device.width, device.width) &&

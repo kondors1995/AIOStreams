@@ -142,15 +142,20 @@ function growthOf(frame: HTMLElement): number {
   );
 }
 
+/** Each card's opened width when last measured, for when measuring would cost a layout. */
+const openedWidths = new WeakMap<HTMLElement, number>();
+
 const openedWidth = (card: HTMLElement) => {
   const frame = frameOf(card);
-  return frame ? frame.offsetWidth + growthOf(frame) : 0;
+  const width = frame ? frame.offsetWidth + growthOf(frame) : 0;
+  openedWidths.set(card, width);
+  return width;
 };
 
 /** Whether the picture `card` opens to is loaded. */
-const pictureReady = (card: HTMLElement | null) =>
+const pictureReady = (card: HTMLElement | null, width?: number) =>
   !!card?.dataset.previews &&
-  isReady(cardKey(card.dataset.previews, openedWidth(card)));
+  isReady(cardKey(card.dataset.previews, width ?? openedWidth(card)));
 
 /** Eases cards that a row laid out anew back from `dx` away. All move as far, so none is measured. */
 function slideFrom(cards: HTMLElement[], dx: number) {
@@ -200,7 +205,7 @@ const swaps = (from: HTMLElement, to: EventTarget | null) => {
     to.closest('[data-ui=media-row-item]')?.parentElement ===
       slide.parentElement &&
     !isHurried() &&
-    pictureReady(next)
+    pictureReady(next, next ? openedWidths.get(next) : undefined)
   );
 };
 
@@ -743,7 +748,8 @@ function Preview({
 
 /** The opened card's layer, fading in over its frame in place of the frame's own parts. */
 function OpenCard({ item, card, opened }: Shown) {
-  const [spot, setSpot] = React.useState<HTMLDivElement | null>(null);
+  // Not a state, which would draw the card twice over.
+  const spot = React.useRef<HTMLDivElement>(null);
   const trailer = useCardTrailer(true);
   const [settled, setSettled] = React.useState(false);
   React.useEffect(() => {
@@ -760,7 +766,7 @@ function OpenCard({ item, card, opened }: Shown) {
   }, [below, card]);
   return (
     <div
-      ref={setSpot}
+      ref={spot}
       data-ui="open-card"
       className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] duration-200 ease-out animate-in fade-in-0 motion-reduce:animate-none"
     >
@@ -782,10 +788,10 @@ function OpenCard({ item, card, opened }: Shown) {
           />,
           below
         )}
-      {trailer.started && spot && (
+      {trailer.started && spot.current && (
         <TrailerPreview
           item={item}
-          spot={spot}
+          spot={spot.current}
           radius={opened?.radius ?? 0}
           onShown={trailer.setPlaying}
           onEnded={trailer.stop}
@@ -840,7 +846,7 @@ function MetaParts({ parts }: { parts: [string, React.ReactNode][] }) {
 const CHARS_PER_PX = 0.45;
 
 /** An opened card's details on a TV: off its picture, at a size read from a sofa. */
-function DetailsBelow({
+const DetailsBelow = React.memo(function DetailsBelow({
   listed,
   top,
   width,
@@ -887,7 +893,7 @@ function DetailsBelow({
       )}
     </div>
   );
-}
+});
 
 function PreviewBody({
   listed,

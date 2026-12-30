@@ -5,6 +5,9 @@ import { useItemPages, type ItemPagesOptions } from '@/lib/jellyfin/queries';
 import { cardImages, cardShape, animatedPosterOf } from '@/lib/artwork/urls';
 import { itemSubtitle, progressOf } from '@/lib/format';
 import { href, itemPath } from '@/lib/paths';
+import { tvLayout } from '@/lib/device';
+import { isHurried } from '@/lib/input/pace';
+import { GLIDE_MS, glideShift } from '@/lib/input/glide';
 import { useNear } from '@/hooks/use-in-view';
 import { Anchor } from '@/components/anchor';
 import { previewed } from './card-preview';
@@ -13,6 +16,25 @@ import { PosterCard } from './cards';
 import { ItemMenu } from './item-menu';
 
 export const ROW_PAGE = 20;
+
+/**
+ * Whether to draw a row that is `near`: a TV draws one that a glide brought near
+ * once the glide ends, unless quick keys may be on it by then.
+ */
+function useDrawn(near: boolean): boolean {
+  const [drawn, setDrawn] = React.useState(near);
+  React.useLayoutEffect(() => {
+    if (!near || drawn) return;
+    const gliding = !!glideShift(document.documentElement)?.shift[1];
+    if (!gliding || isHurried()) return setDrawn(true);
+    const timer = setTimeout(
+      () => React.startTransition(() => setDrawn(true)),
+      GLIDE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [near, drawn]);
+  return drawn || (near && !tvLayout());
+}
 
 /**
  * A row of a parent's items, fetched and drawn once near the screen and paged
@@ -43,6 +65,7 @@ export function ItemsRow({
     pageSize: ROW_PAGE,
     enabled: near,
   });
+  const drawn = useDrawn(near);
   const items = React.useMemo(
     () => pages.data?.pages.flatMap((p) => p.Items ?? []) ?? [],
     [pages.data]
@@ -53,7 +76,7 @@ export function ItemsRow({
   // Made again only with the items, as the row renders for its paging too.
   const cards = React.useMemo(
     () =>
-      near &&
+      drawn &&
       items.map((item) => (
         <ItemMenu key={item.Id} item={item}>
           <PosterCard
@@ -78,7 +101,7 @@ export function ItemsRow({
           />
         </ItemMenu>
       )),
-    [near, items, landscape, client]
+    [drawn, items, landscape, client]
   );
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
   const more = React.useCallback(() => {
@@ -103,8 +126,8 @@ export function ItemsRow({
         </Anchor>
       }
       shape={landscape ? 'wide' : 'poster'}
-      loading={!near || (!pages.data && !pages.isError)}
-      waiting={!near}
+      loading={!drawn || (!pages.data && !pages.isError)}
+      waiting={!drawn}
       loadingMore={isFetchingNextPage}
       details={!items.length || items.some(previewed) ? 'full' : undefined}
       onEndReached={more}

@@ -897,9 +897,17 @@ export function scrollStep(dir: 'up' | 'down'): void {
 }
 
 export function focusOn(el: HTMLElement): void {
+  const row = el.closest('[data-nav-rows] [data-nav-row]');
+  const along = !!row?.contains(document.activeElement);
   // Script focus after a click hides the ring, which a remote or gamepad needs.
   el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-  reveal(el);
+  // Along a TV's row the page already is in place, so it's checked as the next
+  // frame lays it out, which measuring now would do once more.
+  if (along && document.documentElement.hasAttribute('data-tv'))
+    requestAnimationFrame(() => {
+      if (document.activeElement === el) reveal(el);
+    });
+  else reveal(el);
 }
 
 let lastMove: { from: HTMLElement; to: HTMLElement; dir: Direction } | null =
