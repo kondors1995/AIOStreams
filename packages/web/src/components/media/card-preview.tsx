@@ -508,10 +508,30 @@ function place(card: HTMLElement): Placement {
   return { left, top, width };
 }
 
+/** How far a grid's card is drawn from its place, as it slides back from an earlier preview's way. */
+function slidBy(card: HTMLElement): number {
+  const cell = card.closest<HTMLElement>('[data-ui=card-grid] > *');
+  const grid = cell?.parentElement;
+  if (!cell || !grid) return 0;
+  const place =
+    cell.offsetLeft - (cell.offsetParent === grid ? 0 : grid.offsetLeft);
+  return (
+    cell.getBoundingClientRect().left -
+    grid.getBoundingClientRect().left -
+    place
+  );
+}
+
 /** Opened out from its own edge at its picture's height, into room `pushAside` makes. */
 function beside(card: HTMLElement): Placement {
   const frame = frameOf(card) ?? card;
-  const r = frame.getBoundingClientRect();
+  const drawn = frame.getBoundingClientRect();
+  const r = new DOMRect(
+    drawn.left - slidBy(card),
+    drawn.top,
+    drawn.width,
+    drawn.height
+  );
   const { minX, maxX } = bounds(card);
   const width = Math.min(Math.max(r.width, (r.height * 16) / 9), maxX - minX);
   const left = Math.min(
@@ -543,15 +563,17 @@ function pushAside(
   const grid = cell?.parentElement;
   if (!cell || !grid) return () => {};
   const box = grid.getBoundingClientRect();
-  const at = cell.getBoundingClientRect();
   const moved = [...grid.children].flatMap((el) => {
     if (!(el instanceof HTMLElement) || el === cell) return [];
     // Layout's own line, which the cards' fade-in rise leaves alone.
     if (el.offsetTop !== cell.offsetTop) return [];
     const r = el.getBoundingClientRect();
-    const dx = r.left > at.left ? past.right : -past.left;
+    const left = r.left - slidBy(el);
+    const dx = el.offsetLeft > cell.offsetLeft ? past.right : -past.left;
     if (!dx) return [];
-    const out = r.left + dx < box.left - 1 || r.right + dx > box.right + 1;
+    // One partly past the edge stays, cut there, rather than leave its room empty.
+    const out =
+      left + r.width + dx <= box.left + 1 || left + dx >= box.right - 1;
     return [{ el, dx, out }];
   });
   const transition = still()
